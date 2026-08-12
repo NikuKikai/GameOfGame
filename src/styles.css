@@ -1,0 +1,681 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background: #0b0e12;
+  color: #d6dbe1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100vh;
+  background: #0b0e12;
+}
+
+body {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+.appShell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #1d242c;
+  background: #0f141a;
+}
+
+.topbarGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selectField {
+  min-width: 138px;
+  padding: 6px 8px;
+  border: 1px solid #2a333d;
+  background: #111821;
+  color: #d6dbe1;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #2a333d;
+  background: #111821;
+  color: #d6dbe1;
+  cursor: pointer;
+}
+
+.iconButton:hover,
+.navItem:hover,
+.selectField:hover {
+  border-color: #3c4854;
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar,
+.inspector {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  min-width: 280px;
+  gap: 10px;
+  padding: 10px;
+  border-right: 1px solid #1d242c;
+  background: #0d1218;
+  overflow: auto;
+}
+
+.inspector {
+  border-right: none;
+  border-left: 1px solid #1d242c;
+}
+
+.graphPanel {
+  flex: 1;
+  min-width: 0;
+  background: #0a0d11;
+}
+
+.panel,
+.detailSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #1f2730;
+  background: #10161d;
+}
+
+.panelHeader,
+.detailHeader {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8c98a5;
+}
+
+.navList,
+.actorEntries,
+.detailList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #202932;
+  background: #0e141b;
+  color: #d6dbe1;
+  cursor: pointer;
+  text-align: left;
+}
+
+.navItem.active {
+  border-color: #4c5b69;
+  background: #16202a;
+}
+
+.actorBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.actorHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 4px;
+  color: #9aa6b2;
+}
+
+.detailRow {
+  padding: 6px 8px;
+  border: 1px solid #202932;
+  background: #0d1319;
+  white-space: pre-line;
+}
+
+.react-flow {
+  background: #0a0d11;
+}
+
+.react-flow__node {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #d6dbe1;
+  box-shadow: none;
+}
+
+.react-flow__node-formalNode {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+.react-flow__controls {
+  border: 1px solid #202932;
+  box-shadow: none;
+}
+
+.react-flow__controls-button {
+  background: #10161d;
+  border-bottom: 1px solid #202932;
+  color: #d6dbe1;
+}
+
+.react-flow__minimap {
+  border: 1px solid #202932;
+  background: #0d1218;
+}
+
+.edgeMark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d8eef7;
+  color: #071016;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.edgeMark-plus {
+  padding-bottom: 1px;
+}
+
+.edgeMark-equals {
+  padding-bottom: 2px;
+}
+
+.formalNode {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-sizing: border-box;
+  width: 240px;
+  height: 144px;
+  border: none;
+  background: transparent;
+}
+
+.formalNodeSvg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 240px;
+  height: 144px;
+  pointer-events: none;
+}
+
+.formalNodeShape {
+  fill: #11171e;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.formalNode-source {
+  color: #d49a3a;
+}
+
+.formalNode-timeline,
+.formalNode-event {
+  color: #6aa36f;
+}
+
+.formalNode-input,
+.formalNode-output {
+  color: #7b91aa;
+}
+
+.formalNode-model {
+  color: #b45f5f;
+}
+
+.formalNode-operator {
+  color: #d8eef7;
+}
+
+.formalNode-subgraph {
+  color: #6f89aa;
+}
+
+.formalNode-read {
+  color: #b8a15a;
+}
+
+.formalNode-modifier {
+  color: #8f79b7;
+}
+
+.formalNode-value {
+  color: #57a3a6;
+}
+
+.formalNode-threshold {
+  color: #c05e75;
+}
+
+.formalNode-growth {
+  color: #789b58;
+}
+
+.formalNode-status {
+  color: #9a6e52;
+}
+
+.typeNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 176px;
+  height: 48px;
+  background: transparent;
+}
+
+.shapeSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.typeShape {
+  fill: #5fc4ea;
+}
+
+.typeText {
+  fill: #071016;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.typePort,
+.readPort,
+.subgraphPort,
+.ioPort,
+.receiverPort {
+  fill: #d8eef7;
+  stroke: #11171e;
+  stroke-width: 2;
+}
+
+.subgraphNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 208px;
+  height: 48px;
+  background: transparent;
+}
+
+.subgraphHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.subgraphShape {
+  fill: #11171e;
+  stroke: #6f89aa;
+  stroke-width: 2;
+}
+
+.subgraphText {
+  fill: #e5ebf1;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ioNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 144px;
+  height: 48px;
+  background: transparent;
+}
+
+.ioHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.ioShape {
+  fill: #11171e;
+  stroke: #7b91aa;
+  stroke-width: 2;
+}
+
+.ioText {
+  fill: #e0e6ec;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.receiverNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 176px;
+  height: 48px;
+  background: transparent;
+}
+
+.receiverHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.receiverShape {
+  fill: #11171e;
+  stroke: #7b91aa;
+  stroke-width: 2;
+}
+
+.receiverText {
+  fill: #d8eef7;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.operatorNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  background: #11171e;
+}
+
+.operatorSvg {
+  display: block;
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+
+.operatorCircle {
+  fill: #11171e;
+  stroke: #d8eef7;
+  stroke-width: 2;
+}
+
+.operatorText {
+  fill: #d8eef7;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.operatorPort {
+  fill: #d8eef7;
+  stroke: #11171e;
+  stroke-width: 2;
+}
+
+.operatorHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.typeHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.readNode {
+  position: relative;
+  box-sizing: border-box;
+  width: 176px;
+  height: 48px;
+  background: transparent;
+}
+
+.readShape {
+  fill: #11171e;
+  stroke: #5fc4ea;
+  stroke-width: 2;
+}
+
+.readText {
+  fill: #d8eef7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.readHandle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.formalNodeHeader {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid #222b34;
+  background: #151c24;
+}
+
+.formalNode:has(.formalNodeKind) {
+  cursor: default;
+}
+
+.formalNodeKind {
+  color: #8995a1;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.formalNodeTitle {
+  color: #f0f3f6;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formalNodeDetail {
+  position: relative;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid #202832;
+  color: #a7b0ba;
+  font-size: 11px;
+  line-height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formalNodeBody {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  height: 80px;
+  padding: 8px;
+}
+
+.portColumn,
+.paramColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portColumn {
+  width: 48px;
+  min-width: 48px;
+}
+
+.portColumnRight {
+  align-items: flex-end;
+}
+
+.paramColumn {
+  flex: 1;
+  min-width: 0;
+}
+
+.portRow {
+  position: relative;
+  height: 16px;
+  min-height: 16px;
+  color: #9ca7b2;
+  font-size: 10px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inputPortRow {
+  padding-left: 8px;
+}
+
+.outputPortRow {
+  padding-right: 8px;
+  text-align: right;
+}
+
+.formalHandle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border: 2px solid #11171e;
+  border-radius: 50%;
+  background: #a9b6c2;
+}
+
+.inputHandle {
+  left: -4px;
+}
+
+.outputHandle {
+  right: -4px;
+}
+
+.paramRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 16px;
+  min-width: 0;
+  color: #9faab5;
+  font-size: 10px;
+}
+
+.paramRow span:first-child {
+  width: 34px;
+  min-width: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paramInput,
+.paramValue {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid #2a333d;
+  background: #0b1016;
+  color: #dbe0e5;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.paramValue {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
