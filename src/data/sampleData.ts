@@ -37,8 +37,9 @@ function node(
 export const sampleGraph: SystemGraph = {
   nodes: [
     node('manual', 'Manual', 'trigger', [], ['trigger'], [], undefined, undefined, undefined, undefined, 'interactive'),
-    node('skill-timeline', 'Skill Timeline', 'trigger', ['trigger'], ['hit'], [], undefined, undefined, undefined, undefined, 'timeline', [
-      { id: 'tl-hit', label: 'hit', port: 'hit', tick: 0 },
+    node('skill-timeline', 'Skill Timeline', 'trigger', ['trigger'], ['hit0', 'hit1'], [], undefined, undefined, undefined, undefined, 'timeline', [
+      { id: 'tl-hit-0', label: 'hit0', port: 'hit0', tick: 0 },
+      { id: 'tl-hit-1', label: 'hit1', port: 'hit1', tick: 60 },
     ]),
     node('attack', 'Attack', 'state', ['effect'], ['value'], [
       parameter('min', 'min', '0', false),
@@ -79,7 +80,8 @@ export const sampleGraph: SystemGraph = {
   ],
   edges: [
     { id: 'e-manual-timeline', source: 'manual', target: 'skill-timeline', kind: 'trigger', sourceHandle: 'trigger', targetHandle: 'trigger' },
-    { id: 'e-timeline-damage', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit', targetHandle: 'trigger' },
+    { id: 'e-timeline-damage-0', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit0', targetHandle: 'trigger' },
+    { id: 'e-timeline-damage-1', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit1', targetHandle: 'trigger' },
     { id: 'e-attack-mul', source: 'attack', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },
     { id: 'e-power-mul', source: 'power', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'b' },
     { id: 'e-mul-sub', source: 'multiply', target: 'subtract', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },

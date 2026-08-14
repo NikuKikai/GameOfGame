@@ -54,6 +54,16 @@ input {
   gap: 8px;
 }
 
+.tickReadout {
+  min-width: 72px;
+  padding: 6px 8px;
+  border: 1px solid #2a333d;
+  background: #111821;
+  color: #c7d0d9;
+  font-size: 12px;
+  text-align: center;
+}
+
 .iconButton {
   display: inline-flex;
   align-items: center;

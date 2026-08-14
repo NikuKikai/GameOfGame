@@ -5,12 +5,13 @@ import type { EffectMode, LogEntry, SystemGraph, SystemNode, TimelinePort } from
 type TimelineInstance = {
   id: string;
   nodeId: string;
-  currentTick: number;
   nextIndex: number;
+  startTick: number;
 };
 
 type WorkbenchState = {
   graph: SystemGraph;
+  currentTick: number;
   timelineInstances: TimelineInstance[];
   selectedNodeId: string;
   log: LogEntry[];
@@ -24,6 +25,7 @@ type WorkbenchState = {
   updateNodePosition: (nodeId: string, position: { x: number; y: number }) => void;
   triggerManual: () => void;
   stepTimeline: () => void;
+  runTimelines: () => void;
   resetSample: () => void;
 };
 
@@ -205,12 +207,12 @@ function runTriggeredNode(
   runAutomaticTruthTriggers(graph, cache, log);
 }
 
-function createTimelineInstance(nodeId: string): TimelineInstance {
+function createTimelineInstance(nodeId: string, startTick: number): TimelineInstance {
   return {
     id: `${nodeId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     nodeId,
-    currentTick: 0,
     nextIndex: 0,
+    startTick,
   };
 }
 
@@ -221,6 +223,7 @@ function timelinePorts(node: SystemNode) {
 function runTimelineStep(
   graph: SystemGraph,
   instances: TimelineInstance[],
+  currentTick: number,
   log: LogEntry[],
 ) {
   const nextInstances: TimelineInstance[] = [];
@@ -234,8 +237,9 @@ function runTimelineStep(
     const ports = timelinePorts(node);
     const cache = new Map<string, number | boolean>();
     let nextIndex = instance.nextIndex;
+    const localTick = currentTick - instance.startTick;
 
-    while (ports[nextIndex] && ports[nextIndex].tick === instance.currentTick) {
+    while (ports[nextIndex] && ports[nextIndex].tick <= localTick) {
       const port = ports[nextIndex];
       log.push(buildLog(`${node.label}.${port.label} @ ${port.tick}`));
       graph.edges
@@ -252,13 +256,38 @@ function runTimelineStep(
     if (nextIndex < ports.length) {
       nextInstances.push({
         ...instance,
-        currentTick: instance.currentTick + 1,
         nextIndex,
       });
     }
   });
 
   return nextInstances;
+}
+
+function runTimelinesToEnd(
+  graph: SystemGraph,
+  instances: TimelineInstance[],
+  currentTick: number,
+  log: LogEntry[],
+) {
+  let nextInstances = instances;
+  let nextTick = currentTick;
+  let guard = 0;
+
+  while (nextInstances.length > 0 && guard < 10000) {
+    nextInstances = runTimelineStep(graph, nextInstances, nextTick, log);
+    nextTick += 1;
+    guard += 1;
+  }
+
+  if (guard >= 10000) {
+    log.push(buildLog('Timeline run stopped'));
+  }
+
+  return {
+    currentTick: nextTick,
+    timelineInstances: nextInstances,
+  };
 }
 
 function runTruthTrigger(
@@ -304,7 +333,7 @@ function runAutomaticTruthTriggers(
     .forEach((node) => runTruthTrigger(node, graph, cache, log));
 }
 
-function runManual(graph: SystemGraph) {
+function runManual(graph: SystemGraph, currentTick: number) {
   const cache = new Map<string, number | boolean>();
   const log: LogEntry[] = [];
   const timelineInstances: TimelineInstance[] = [];
@@ -314,7 +343,7 @@ function runManual(graph: SystemGraph) {
     .forEach((edge) => {
       const target = graph.nodes.find((node) => node.id === edge.target);
       if (target?.triggerType === 'timeline') {
-        timelineInstances.push(createTimelineInstance(target.id));
+        timelineInstances.push(createTimelineInstance(target.id, currentTick));
         log.push(buildLog(`${target.label}: start`));
         return;
       }
@@ -327,6 +356,7 @@ function runManual(graph: SystemGraph) {
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   graph: cloneGraph(sampleGraph),
+  currentTick: 0,
   timelineInstances: [],
   selectedNodeId: 'life',
   log: [buildLog('Sample loaded')],
@@ -494,9 +524,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   triggerManual: () =>
     set((state) => {
       const graph = cloneGraph(state.graph);
-      const result = runManual(graph);
+      const result = runManual(graph, state.currentTick);
       const firstStepLog: LogEntry[] = [];
-      const nextTimelineInstances = runTimelineStep(graph, result.timelineInstances, firstStepLog);
+      const nextTimelineInstances = runTimelineStep(graph, result.timelineInstances, state.currentTick, firstStepLog);
 
       return {
         graph,
@@ -508,17 +538,33 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set((state) => {
       const graph = cloneGraph(state.graph);
       const nextLog: LogEntry[] = [];
-      const timelineInstances = runTimelineStep(graph, state.timelineInstances, nextLog);
+      const nextTick = state.currentTick + 1;
+      const timelineInstances = runTimelineStep(graph, state.timelineInstances, nextTick, nextLog);
 
       return {
+        currentTick: nextTick,
         graph,
         timelineInstances,
+        log: [...nextLog, ...state.log].slice(0, 12),
+      };
+    }),
+  runTimelines: () =>
+    set((state) => {
+      const graph = cloneGraph(state.graph);
+      const nextLog: LogEntry[] = [];
+      const result = runTimelinesToEnd(graph, state.timelineInstances, state.currentTick + 1, nextLog);
+
+      return {
+        currentTick: result.currentTick,
+        graph,
+        timelineInstances: result.timelineInstances,
         log: [...nextLog, ...state.log].slice(0, 12),
       };
     }),
   resetSample: () =>
     set({
       graph: cloneGraph(sampleGraph),
+      currentTick: 0,
       timelineInstances: [],
       selectedNodeId: 'life',
       log: [buildLog('Sample reset')],
