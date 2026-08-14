@@ -14,7 +14,7 @@ import {
   type NodeChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getNodePosition, useWorkbenchStore } from '../store/useWorkbenchStore';
 import type { EdgeKind, FormalNodeData, SystemEdge, SystemNode } from '../types';
 import { FormalNode } from './FormalNode';
@@ -28,16 +28,6 @@ const edgeTypes = {
 };
 
 const SNAP_GRID: [number, number] = [16, 16];
-
-function edgeLabel(edge: SystemEdge) {
-  if (edge.kind === 'value') {
-    return 'v';
-  }
-  if (edge.kind === 'trigger') {
-    return 't';
-  }
-  return '+';
-}
 
 function edgeClass(kind: EdgeKind) {
   return `edge-${kind}`;
@@ -73,24 +63,27 @@ function SemanticEdge({
         markerEnd={markerEnd}
         path={edgePath}
       />
-      <EdgeLabelRenderer>
-        <div
-          className={`edgeMark ${edgeClass(kind)}`}
-          style={{
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-          }}
-        >
-          {label}
-        </div>
-      </EdgeLabelRenderer>
+      {kind === 'effect' ? (
+        <EdgeLabelRenderer>
+          <div
+            className={`edgeMark ${edgeClass(kind)}`}
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            {label}
+          </div>
+        </EdgeLabelRenderer>
+      ) : null}
     </>
   );
 }
 
-function makeNode(node: SystemNode): Node<FormalNodeData, 'formalNode'> {
+function makeNode(node: SystemNode, selectedNodeId: string): Node<FormalNodeData, 'formalNode'> {
   return {
     id: node.id,
     position: getNodePosition(node),
+    selected: node.id === selectedNodeId,
     data: {
       ...node,
       nodeId: node.id,
@@ -112,7 +105,7 @@ function makeEdge(edge: SystemEdge, nodes: SystemNode[]): Edge {
     target: edge.target,
     sourceHandle: edge.sourceHandle,
     targetHandle: edge.targetHandle,
-    label: edge.kind === 'effect' ? effectMode(sourceNode) : edgeLabel(edge),
+    label: edge.kind === 'effect' ? effectMode(sourceNode) : '',
     type: 'semantic',
     data: { kind: edge.kind },
     markerEnd: { type: MarkerType.ArrowClosed },
@@ -121,6 +114,7 @@ function makeEdge(edge: SystemEdge, nodes: SystemNode[]): Edge {
 
 export function FocusGraph() {
   const graph = useWorkbenchStore((state) => state.graph);
+  const selectedNodeId = useWorkbenchStore((state) => state.selectedNodeId);
   const selectNode = useWorkbenchStore((state) => state.selectNode);
   const updateEffectMode = useWorkbenchStore((state) => state.updateEffectMode);
   const updateNodePosition = useWorkbenchStore((state) => state.updateNodePosition);
@@ -129,12 +123,13 @@ export function FocusGraph() {
     x: number;
     y: number;
   } | null>(null);
+  const suppressClickRef = useRef(false);
   const graphData = useMemo(
     () => ({
-      nodes: graph.nodes.map(makeNode),
+      nodes: graph.nodes.map((node) => makeNode(node, selectedNodeId)),
       edges: graph.edges.map((edge) => makeEdge(edge, graph.nodes)),
     }),
-    [graph],
+    [graph, selectedNodeId],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState(graphData.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graphData.edges);
@@ -159,7 +154,7 @@ export function FocusGraph() {
       <ReactFlow
         edges={edges}
         edgeTypes={edgeTypes}
-        elementsSelectable
+        elementsSelectable={false}
         fitView
         fitViewOptions={{ padding: 0.18 }}
         nodes={nodes}
@@ -168,11 +163,21 @@ export function FocusGraph() {
         nodeTypes={nodeTypes}
         onEdgesChange={onEdgesChange}
         onNodeDoubleClick={(_, node) => {
+          suppressClickRef.current = true;
           if (node.id === 'manual') {
             useWorkbenchStore.getState().triggerManual();
           }
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 120);
         }}
-        onNodeClick={(_, node) => selectNode(node.id)}
+        onNodeClick={(event, node) => {
+          if (suppressClickRef.current || event.detail > 1) {
+            return;
+          }
+
+          selectNode(node.id);
+        }}
         onNodeContextMenu={(event, node) => {
           const data = node.data as FormalNodeData;
           if (data.kind !== 'effect') {
@@ -182,6 +187,14 @@ export function FocusGraph() {
           event.preventDefault();
           selectNode(node.id);
           setModeMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
+        }}
+        onNodeDragStart={() => {
+          suppressClickRef.current = true;
+        }}
+        onNodeDragStop={() => {
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 120);
         }}
         onNodesChange={handleNodesChange}
         onPaneClick={() => setModeMenu(null)}

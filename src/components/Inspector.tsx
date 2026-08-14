@@ -5,6 +5,7 @@ export function Inspector() {
   const graph = useWorkbenchStore((state) => state.graph);
   const log = useWorkbenchStore((state) => state.log);
   const updateNodeLabel = useWorkbenchStore((state) => state.updateNodeLabel);
+  const updateTimelinePort = useWorkbenchStore((state) => state.updateTimelinePort);
 
   if (!selectedNode) {
     return null;
@@ -42,6 +43,40 @@ export function Inspector() {
             ))}
         </div>
       </section>
+      {selectedNode.triggerType === 'timeline' ? (
+        <section className="panel">
+          <div className="panelHeader">Timeline</div>
+          <div className="timelineList">
+            {(selectedNode.timelinePorts ?? []).map((port, index) => (
+              <div className="timelineEditorRow" key={port.id}>
+                <span className="timelineIndex">{index}</span>
+                <input
+                  className="timelineInput"
+                  onChange={(event) =>
+                    updateTimelinePort(selectedNode.id, port.id, {
+                      label: event.target.value,
+                      port: event.target.value,
+                    })
+                  }
+                  title="Edit timeline port label."
+                  value={port.label}
+                />
+                <input
+                  className="timelineTickInput"
+                  onChange={(event) =>
+                    updateTimelinePort(selectedNode.id, port.id, {
+                      tick: Number(event.target.value),
+                    })
+                  }
+                  title="Edit timeline tick. Ticks must be monotonic."
+                  type="number"
+                  value={port.tick}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <section className="panel">
         <div className="panelHeader">Links</div>
         <div className="detailList">

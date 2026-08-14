@@ -1,8 +1,9 @@
-import { FaArrowsRotate, FaPlay } from 'react-icons/fa6';
+import { FaArrowsRotate, FaForwardStep, FaPlay } from 'react-icons/fa6';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 
 export function TopBar() {
   const triggerManual = useWorkbenchStore((state) => state.triggerManual);
+  const stepTimeline = useWorkbenchStore((state) => state.stepTimeline);
   const resetSample = useWorkbenchStore((state) => state.resetSample);
 
   return (
@@ -16,6 +17,14 @@ export function TopBar() {
           type="button"
         >
           <FaPlay />
+        </button>
+        <button
+          className="iconButton"
+          onClick={stepTimeline}
+          title="Advance active timeline trigger instances by one tick."
+          type="button"
+        >
+          <FaForwardStep />
         </button>
         <button
           className="iconButton"

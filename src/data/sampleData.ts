@@ -1,4 +1,4 @@
-import type { NodeKind, SystemGraph, SystemNode, TriggerType } from '../types';
+import type { NodeKind, SystemGraph, SystemNode, TimelinePort, TriggerType } from '../types';
 
 function parameter(id: string, label: string, value: string, editable = true) {
   return { id, label, value, editable };
@@ -16,6 +16,7 @@ function node(
   max?: number,
   displayValue?: string,
   triggerType?: TriggerType,
+  timelinePorts?: TimelinePort[],
 ): SystemNode {
   return {
     id,
@@ -23,6 +24,7 @@ function node(
     displayValue,
     kind,
     triggerType,
+    timelinePorts,
     inputs,
     outputs,
     params,
@@ -35,6 +37,9 @@ function node(
 export const sampleGraph: SystemGraph = {
   nodes: [
     node('manual', 'Manual', 'trigger', [], ['trigger'], [], undefined, undefined, undefined, undefined, 'interactive'),
+    node('skill-timeline', 'Skill Timeline', 'trigger', ['trigger'], ['hit'], [], undefined, undefined, undefined, undefined, 'timeline', [
+      { id: 'tl-hit', label: 'hit', port: 'hit', tick: 0 },
+    ]),
     node('attack', 'Attack', 'state', ['effect'], ['value'], [
       parameter('min', 'min', '0', false),
       parameter('max', 'max', '999', false),
@@ -73,7 +78,8 @@ export const sampleGraph: SystemGraph = {
     ], true),
   ],
   edges: [
-    { id: 'e-manual-damage', source: 'manual', target: 'damage-effect', kind: 'trigger', sourceHandle: 'trigger', targetHandle: 'trigger' },
+    { id: 'e-manual-timeline', source: 'manual', target: 'skill-timeline', kind: 'trigger', sourceHandle: 'trigger', targetHandle: 'trigger' },
+    { id: 'e-timeline-damage', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit', targetHandle: 'trigger' },
     { id: 'e-attack-mul', source: 'attack', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },
     { id: 'e-power-mul', source: 'power', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'b' },
     { id: 'e-mul-sub', source: 'multiply', target: 'subtract', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },

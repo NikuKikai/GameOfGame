@@ -1,4 +1,6 @@
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react';
+import { useState } from 'react';
+import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import type { FormalNodeData } from '../types';
 
 type FormalFlowNode = Node<FormalNodeData, 'formalNode'>;
@@ -15,9 +17,23 @@ type Layout = {
   height: number;
 };
 
+type PortSide = 'top' | 'right' | 'bottom' | 'left';
+
+type PositionedPort = {
+  handlePosition: Position;
+  port: string;
+  x: number;
+  y: number;
+};
+
+type PortAlign = 'start' | 'center';
+
 function nodeLayout(data: FormalNodeData): Layout {
   if (data.kind === 'state') {
     return { width: STATE_WIDTH, height: NODE_HEIGHT };
+  }
+  if (data.kind === 'trigger' && data.triggerType === 'timeline') {
+    return { width: Math.max(3, (data.timelinePorts?.length ?? 1) + 2) * GRID, height: NODE_HEIGHT };
   }
 
   return { width: MINI_SIZE, height: MINI_SIZE };
@@ -44,6 +60,97 @@ function portY(index: number, total: number, height: number) {
   }
 
   return GRID + index * GRID;
+}
+
+function portSideToHandlePosition(side: PortSide) {
+  if (side === 'top') {
+    return Position.Top;
+  }
+  if (side === 'right') {
+    return Position.Right;
+  }
+  if (side === 'bottom') {
+    return Position.Bottom;
+  }
+
+  return Position.Left;
+}
+
+function inputPortSide(data: FormalNodeData, port: string): PortSide {
+  if (data.kind === 'effect' && port === 'trigger') {
+    return 'top';
+  }
+  if (data.kind === 'trigger' && data.triggerType === 'timeline' && port === 'trigger') {
+    return 'top';
+  }
+
+  return 'left';
+}
+
+function outputPortSide(data: FormalNodeData, port: string): PortSide {
+  if (data.kind === 'trigger') {
+    return 'bottom';
+  }
+
+  return 'right';
+}
+
+function coordinateOnSide(side: PortSide, index: number, count: number, layout: Layout, align: PortAlign) {
+  const spacing = GRID;
+  const centerX = layout.width / 2;
+  const centerY = layout.height / 2;
+  const offset = align === 'start' ? index * spacing : (index - (count - 1) / 2) * spacing;
+  const startOffset = GRID * 1.5;
+
+  if (side === 'top') {
+    return { x: align === 'start' ? startOffset + offset : centerX + offset, y: 0 };
+  }
+  if (side === 'right') {
+    return { x: layout.width, y: align === 'start' ? startOffset + offset : centerY + offset };
+  }
+  if (side === 'bottom') {
+    return { x: align === 'start' ? startOffset + offset : centerX + offset, y: layout.height };
+  }
+
+  return { x: 0, y: align === 'start' ? startOffset + offset : centerY + offset };
+}
+
+function positionPorts(
+  data: FormalNodeData,
+  ports: string[],
+  layout: Layout,
+  sideResolver: (data: FormalNodeData, port: string) => PortSide,
+  alignResolver: (data: FormalNodeData, side: PortSide) => PortAlign = () => 'center',
+): PositionedPort[] {
+  const sideCounts = ports.reduce<Record<PortSide, number>>(
+    (counts, port) => {
+      counts[sideResolver(data, port)] += 1;
+      return counts;
+    },
+    { top: 0, right: 0, bottom: 0, left: 0 },
+  );
+  const sideIndexes: Record<PortSide, number> = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  return ports.map((port) => {
+    const side = sideResolver(data, port);
+    const index = sideIndexes[side];
+    sideIndexes[side] += 1;
+    const position = coordinateOnSide(side, index, sideCounts[side], layout, alignResolver(data, side));
+
+    return {
+      handlePosition: portSideToHandlePosition(side),
+      port,
+      ...position,
+    };
+  });
+}
+
+function inputPortAlign(data: FormalNodeData, side: PortSide): PortAlign {
+  if (data.kind === 'trigger' && data.triggerType === 'timeline' && side === 'top') {
+    return 'start';
+  }
+
+  return 'center';
 }
 
 function PortHandles(props: {
@@ -92,6 +199,9 @@ function portClass(port: string) {
   if (port === 'trigger') {
     return 'nodePort nodePort-trigger';
   }
+  if (port.startsWith('out') || port === 'hit') {
+    return 'nodePort nodePort-trigger';
+  }
   if (port === 'effect') {
     return 'nodePort nodePort-effect';
   }
@@ -100,6 +210,9 @@ function portClass(port: string) {
 }
 
 export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
+  const resizeTimelinePorts = useWorkbenchStore((state) => state.resizeTimelinePorts);
+  const zoom = useStore((state) => state.transform[2]);
+  const [previewPortCount, setPreviewPortCount] = useState<number | null>(null);
   const layout = nodeLayout(data);
   const centerX = layout.width / 2;
   const centerY = layout.height / 2;
@@ -193,22 +306,126 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
     );
   }
 
+  if (data.kind === 'trigger' && data.triggerType === 'timeline') {
+    const ports = data.timelinePorts ?? [];
+    const renderedPortCount = previewPortCount ?? ports.length;
+    const previewWidth = Math.max(3, renderedPortCount + 2) * GRID;
+    const timelineLayout = { width: previewWidth, height: layout.height };
+    const timelineCenterY = timelineLayout.height / 2;
+    const renderedPorts = ports.slice(0, renderedPortCount);
+    const previewOnlyCount = Math.max(0, renderedPortCount - renderedPorts.length);
+    const timelineInputPorts = positionPorts(data, data.inputs, timelineLayout, inputPortSide, inputPortAlign);
+    const railY = GRID * 2;
+
+    function startTimelineResize(event: React.PointerEvent<HTMLDivElement>) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startX = event.clientX;
+      const startCount = Math.max(1, ports.length);
+
+      function handleMove(moveEvent: PointerEvent) {
+        const canvasDeltaX = (moveEvent.clientX - startX) / zoom;
+        const deltaSlots = Math.round(canvasDeltaX / GRID);
+        setPreviewPortCount(Math.max(1, startCount + deltaSlots));
+      }
+
+      function handleUp() {
+        setPreviewPortCount((count) => {
+          if (count !== null) {
+            resizeTimelinePorts(data.nodeId, count);
+          }
+
+          return null;
+        });
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+      }
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUp);
+    }
+
+    return (
+      <div className="compactNode timelineNode" style={{ width: timelineLayout.width }} title={data.label}>
+        <svg aria-hidden="true" className="shapeSvg" viewBox={`0 0 ${timelineLayout.width} ${timelineLayout.height}`}>
+          <rect className="timelineTriggerShape" height={timelineLayout.height} rx="10" width={timelineLayout.width} x="0" y="0" />
+          <line className="timelineRail" x1={GRID} x2={timelineLayout.width - GRID} y1={railY} y2={railY} />
+          {timelineInputPorts.map((entry) => (
+            <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          ))}
+          {renderedPorts.map((port, index) => {
+            const x = GRID * 1.5 + index * GRID;
+
+            return (
+              <g key={port.id}>
+                <text className="timelineTickText" dominantBaseline="central" textAnchor="middle" x={x} y="13">
+                  {port.tick}
+                </text>
+                <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
+                <circle className={portClass(port.port)} cx={x} cy={timelineLayout.height} r={PORT_RADIUS} />
+              </g>
+            );
+          })}
+          {previewPortCount !== null && Array.from({ length: previewOnlyCount }).map((_, index) => {
+            const x = GRID * 1.5 + (renderedPorts.length + index) * GRID;
+
+            return (
+              <g className="timelinePreviewPort" key={`preview-${index}`}>
+                <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
+                <circle className="nodePort nodePort-trigger" cx={x} cy={timelineLayout.height} r={PORT_RADIUS} />
+              </g>
+            );
+          })}
+        </svg>
+        <div className="externalLabel">{data.label}</div>
+        {timelineInputPorts.map((entry) => (
+          <Handle
+            className="hiddenHandle"
+            id={entry.port}
+            key={entry.port}
+            position={entry.handlePosition}
+            style={centeredHandle(entry.x, entry.y)}
+            type="target"
+          />
+        ))}
+        {renderedPorts.map((port, index) => (
+          <Handle
+            className="hiddenHandle"
+            id={port.port}
+            key={port.id}
+            position={Position.Bottom}
+            style={centeredHandle(GRID * 1.5 + index * GRID, timelineLayout.height)}
+            type="source"
+          />
+        ))}
+        <div
+          className="nodrag timelineResizeHandle"
+          onPointerDown={startTimelineResize}
+          title="Drag to add or remove timeline ports."
+        />
+      </div>
+    );
+  }
+
   const isInteractiveTrigger = data.kind === 'trigger' && data.triggerType === 'interactive';
   const isTruthTrigger = data.kind === 'trigger' && data.triggerType === 'truth';
   const symbol = data.kind === 'effect' ? modeSymbol(data) : data.kind === 'sequence' ? '↦' : '';
   const shapeClass = `${data.kind}Shape`;
   const textClass = `${data.kind}Text`;
+  const inputPorts = positionPorts(data, data.inputs, layout, inputPortSide);
+  const outputPorts = positionPorts(data, data.outputs, layout, outputPortSide);
 
   return (
     <div className={`compactNode boxNode ${data.kind}Node`} title={data.label}>
       <svg aria-hidden="true" className="shapeSvg" viewBox={`0 0 ${layout.width} ${layout.height}`}>
         {isInteractiveTrigger ? (
           <>
-            <rect className="interactiveTriggerShape" height={layout.height - 8} rx="7" width={layout.width - 8} x="4" y="4" />
-            <rect className="interactiveTriggerShape" height={layout.height - 18} rx="4" width={layout.width - 18} x="9" y="9" />
+            <rect className="interactiveTriggerShape" height={layout.height} rx="10" width={layout.width} x="0" y="0" />
+            <rect className="interactiveTriggerShape" height={layout.height - 12} rx="5" width={layout.width - 12} x="6" y="6" />
           </>
         ) : isTruthTrigger ? (
-          <rect className="truthTriggerShape" height={layout.height - 8} rx="7" width={layout.width - 8} x="4" y="4" />
+          <rect className="truthTriggerShape" height={layout.height} rx="10" width={layout.width} x="0" y="0" />
         ) : (
           <rect className={shapeClass} height={layout.height} rx="10" width={layout.width} />
         )}
@@ -218,31 +435,31 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
         {isTruthTrigger ? (
           <polyline className="truthTriggerIcon" points="12,32 22,32 22,17 36,17" />
         ) : null}
-        {data.inputs.map((port, index) => (
-          <circle className={portClass(port)} cx="0" cy={portY(index, data.inputs.length, layout.height)} key={port} r={PORT_RADIUS} />
+        {inputPorts.map((entry) => (
+          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
         ))}
-        {data.outputs.map((port, index) => (
-          <circle className={portClass(port)} cx={layout.width} cy={portY(index, data.outputs.length, layout.height)} key={port} r={PORT_RADIUS} />
+        {outputPorts.map((entry) => (
+          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>
-      {data.inputs.map((port, index) => (
+      {inputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
-          id={port}
-          key={port}
-          position={Position.Left}
-          style={centeredHandle(0, portY(index, data.inputs.length, layout.height))}
+          id={entry.port}
+          key={entry.port}
+          position={entry.handlePosition}
+          style={centeredHandle(entry.x, entry.y)}
           type="target"
         />
       ))}
-      {data.outputs.map((port, index) => (
+      {outputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
-          id={port}
-          key={port}
-          position={Position.Right}
-          style={centeredHandle(layout.width, portY(index, data.outputs.length, layout.height))}
+          id={entry.port}
+          key={entry.port}
+          position={entry.handlePosition}
+          style={centeredHandle(entry.x, entry.y)}
           type="source"
         />
       ))}

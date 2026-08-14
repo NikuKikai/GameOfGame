@@ -1,23 +1,35 @@
 import { create } from 'zustand';
 import { sampleGraph } from '../data/sampleData';
-import type { LogEntry, SystemGraph, SystemNode } from '../types';
+import type { EffectMode, LogEntry, SystemGraph, SystemNode, TimelinePort } from '../types';
+
+type TimelineInstance = {
+  id: string;
+  nodeId: string;
+  currentTick: number;
+  nextIndex: number;
+};
 
 type WorkbenchState = {
   graph: SystemGraph;
+  timelineInstances: TimelineInstance[];
   selectedNodeId: string;
   log: LogEntry[];
   selectedNode: () => SystemNode | undefined;
   selectNode: (nodeId: string) => void;
   updateNodeLabel: (nodeId: string, label: string) => void;
   updateNodeParameter: (nodeId: string, parameterId: string, value: string) => void;
-  updateEffectMode: (nodeId: string, mode: import('../types').EffectMode) => void;
+  updateEffectMode: (nodeId: string, mode: EffectMode) => void;
+  updateTimelinePort: (nodeId: string, portId: string, patch: Partial<Pick<TimelinePort, 'label' | 'port' | 'tick'>>) => void;
+  resizeTimelinePorts: (nodeId: string, count: number) => void;
   updateNodePosition: (nodeId: string, position: { x: number; y: number }) => void;
   triggerManual: () => void;
+  stepTimeline: () => void;
   resetSample: () => void;
 };
 
 const initialPositions: Record<string, { x: number; y: number }> = {
   manual: { x: 32, y: 224 },
+  'skill-timeline': { x: 176, y: 224 },
   attack: { x: 32, y: 48 },
   power: { x: 272, y: 48 },
   multiply: { x: 496, y: 64 },
@@ -38,6 +50,7 @@ function cloneGraph(graph: SystemGraph): SystemGraph {
   return {
     nodes: graph.nodes.map((node) => ({
       ...node,
+      timelinePorts: node.timelinePorts?.map((port) => ({ ...port })),
       params: node.params.map((param) => ({ ...param })),
     })),
     edges: graph.edges.map((edge) => ({ ...edge })),
@@ -162,6 +175,10 @@ function runTriggeredNode(
     return;
   }
 
+  if (node.kind === 'trigger' && node.triggerType === 'timeline') {
+    return;
+  }
+
   if (node.kind !== 'effect') {
     return;
   }
@@ -186,6 +203,62 @@ function runTriggeredNode(
 
   cache.clear();
   runAutomaticTruthTriggers(graph, cache, log);
+}
+
+function createTimelineInstance(nodeId: string): TimelineInstance {
+  return {
+    id: `${nodeId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    nodeId,
+    currentTick: 0,
+    nextIndex: 0,
+  };
+}
+
+function timelinePorts(node: SystemNode) {
+  return [...(node.timelinePorts ?? [])].sort((a, b) => a.tick - b.tick);
+}
+
+function runTimelineStep(
+  graph: SystemGraph,
+  instances: TimelineInstance[],
+  log: LogEntry[],
+) {
+  const nextInstances: TimelineInstance[] = [];
+
+  instances.forEach((instance) => {
+    const node = graph.nodes.find((entry) => entry.id === instance.nodeId);
+    if (!node) {
+      return;
+    }
+
+    const ports = timelinePorts(node);
+    const cache = new Map<string, number | boolean>();
+    let nextIndex = instance.nextIndex;
+
+    while (ports[nextIndex] && ports[nextIndex].tick === instance.currentTick) {
+      const port = ports[nextIndex];
+      log.push(buildLog(`${node.label}.${port.label} @ ${port.tick}`));
+      graph.edges
+        .filter(
+          (edge) =>
+            edge.kind === 'trigger' &&
+            edge.source === node.id &&
+            edge.sourceHandle === port.port,
+        )
+        .forEach((edge) => runTriggeredNode(edge.target, graph, cache, log));
+      nextIndex += 1;
+    }
+
+    if (nextIndex < ports.length) {
+      nextInstances.push({
+        ...instance,
+        currentTick: instance.currentTick + 1,
+        nextIndex,
+      });
+    }
+  });
+
+  return nextInstances;
 }
 
 function runTruthTrigger(
@@ -234,16 +307,27 @@ function runAutomaticTruthTriggers(
 function runManual(graph: SystemGraph) {
   const cache = new Map<string, number | boolean>();
   const log: LogEntry[] = [];
+  const timelineInstances: TimelineInstance[] = [];
 
   graph.edges
     .filter((edge) => edge.kind === 'trigger' && edge.source === 'manual')
-    .forEach((edge) => runTriggeredNode(edge.target, graph, cache, log));
+    .forEach((edge) => {
+      const target = graph.nodes.find((node) => node.id === edge.target);
+      if (target?.triggerType === 'timeline') {
+        timelineInstances.push(createTimelineInstance(target.id));
+        log.push(buildLog(`${target.label}: start`));
+        return;
+      }
 
-  return log;
+      runTriggeredNode(edge.target, graph, cache, log);
+    });
+
+  return { log, timelineInstances };
 }
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   graph: cloneGraph(sampleGraph),
+  timelineInstances: [],
   selectedNodeId: 'life',
   log: [buildLog('Sample loaded')],
   selectedNode: () => get().graph.nodes.find((node) => node.id === get().selectedNodeId),
@@ -291,6 +375,104 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         ),
       },
     })),
+  updateTimelinePort: (nodeId, portId, patch) =>
+    set((state) => {
+      let previousPortName = '';
+      let nextPortName = '';
+
+      const nodes = state.graph.nodes.map((node) => {
+          if (node.id !== nodeId || !node.timelinePorts) {
+            return node;
+          }
+
+          previousPortName = node.timelinePorts.find((port) => port.id === portId)?.port ?? '';
+          const patchedPorts = node.timelinePorts.map((port) =>
+            port.id === portId ? { ...port, ...patch } : port,
+          );
+          const monotonicPorts = patchedPorts.map((port, index, ports) => {
+            const previousTick = index > 0 ? ports[index - 1].tick : 0;
+            const nextTick = index < ports.length - 1 ? ports[index + 1].tick : Number.MAX_SAFE_INTEGER;
+            const tick = Math.min(Math.max(port.tick, previousTick), nextTick);
+
+            return {
+              ...port,
+              tick,
+            };
+          });
+
+          return {
+            ...node,
+            outputs: monotonicPorts.map((port) => port.port),
+            timelinePorts: monotonicPorts,
+          };
+        });
+      nextPortName =
+        nodes.find((node) => node.id === nodeId)?.timelinePorts?.find((port) => port.id === portId)?.port ?? '';
+
+      return {
+        graph: {
+          ...state.graph,
+          nodes,
+          edges:
+            previousPortName && nextPortName && previousPortName !== nextPortName
+              ? state.graph.edges.map((edge) =>
+                  edge.source === nodeId && edge.sourceHandle === previousPortName
+                    ? { ...edge, sourceHandle: nextPortName }
+                    : edge,
+                )
+              : state.graph.edges,
+        },
+      };
+    }),
+  resizeTimelinePorts: (nodeId, count) =>
+    set((state) => {
+      const removedPorts = new Set<string>();
+      const nodes = state.graph.nodes.map((node) => {
+          if (node.id !== nodeId || node.triggerType !== 'timeline') {
+            return node;
+          }
+
+          const currentPorts = node.timelinePorts ?? [];
+          const nextCount = Math.max(1, count);
+          const nextPorts = [...currentPorts];
+          currentPorts.slice(nextCount).forEach((port) => removedPorts.add(port.port));
+
+          while (nextPorts.length < nextCount) {
+            const index = nextPorts.length;
+            const previous = nextPorts[index - 1];
+            const portName = `out${index}`;
+            nextPorts.push({
+              id: `${node.id}-${portName}`,
+              label: portName,
+              port: portName,
+              tick: previous?.tick ?? 0,
+            });
+          }
+
+          if (nextPorts.length > nextCount) {
+            nextPorts.length = nextCount;
+          }
+
+          return {
+            ...node,
+            outputs: nextPorts.map((port) => port.port),
+            timelinePorts: nextPorts,
+          };
+        });
+
+      return {
+        graph: {
+          ...state.graph,
+          nodes,
+          edges:
+            removedPorts.size > 0
+              ? state.graph.edges.filter(
+                  (edge) => !(edge.source === nodeId && edge.sourceHandle && removedPorts.has(edge.sourceHandle)),
+                )
+              : state.graph.edges,
+        },
+      };
+    }),
   updateNodePosition: (nodeId, position) =>
     set((state) => ({
       graph: {
@@ -312,16 +494,32 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   triggerManual: () =>
     set((state) => {
       const graph = cloneGraph(state.graph);
-      const nextLog = runManual(graph);
+      const result = runManual(graph);
+      const firstStepLog: LogEntry[] = [];
+      const nextTimelineInstances = runTimelineStep(graph, result.timelineInstances, firstStepLog);
 
       return {
         graph,
+        timelineInstances: [...state.timelineInstances, ...nextTimelineInstances],
+        log: [...firstStepLog, ...result.log, ...state.log].slice(0, 12),
+      };
+    }),
+  stepTimeline: () =>
+    set((state) => {
+      const graph = cloneGraph(state.graph);
+      const nextLog: LogEntry[] = [];
+      const timelineInstances = runTimelineStep(graph, state.timelineInstances, nextLog);
+
+      return {
+        graph,
+        timelineInstances,
         log: [...nextLog, ...state.log].slice(0, 12),
       };
     }),
   resetSample: () =>
     set({
       graph: cloneGraph(sampleGraph),
+      timelineInstances: [],
       selectedNodeId: 'life',
       log: [buildLog('Sample reset')],
     }),

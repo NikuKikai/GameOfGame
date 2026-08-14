@@ -1,6 +1,6 @@
 export type EdgeKind = 'value' | 'trigger' | 'effect';
 export type EffectMode = '+' | '=' | '×';
-export type TriggerType = 'interactive' | 'truth' | 'sequence';
+export type TriggerType = 'interactive' | 'truth' | 'timeline';
 export type NodeKind =
   | 'state'
   | 'constant'
@@ -22,12 +22,20 @@ export type SystemNode = {
   displayValue?: string;
   kind: NodeKind;
   triggerType?: TriggerType;
+  timelinePorts?: TimelinePort[];
   inputs: string[];
   outputs: string[];
   params: NodeParameter[];
   current?: number | boolean;
   min?: number;
   max?: number;
+};
+
+export type TimelinePort = {
+  id: string;
+  label: string;
+  port: string;
+  tick: number;
 };
 
 export type SystemEdge = {
