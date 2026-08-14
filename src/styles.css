@@ -1,8 +1,8 @@
 :root {
   color-scheme: dark;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-  background: #0b0e12;
-  color: #d6dbe1;
+  background: #0a0d11;
+  color: #d7dde4;
 }
 
 * {
@@ -14,17 +14,13 @@ body,
 #root {
   margin: 0;
   min-height: 100vh;
-  background: #0b0e12;
+  background: #0a0d11;
 }
 
-body {
-  font-size: 13px;
-  line-height: 1.4;
-}
-
+body,
 button,
-select {
-  font: inherit;
+input {
+  font: 13px/1.35 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
 .appShell {
@@ -38,23 +34,24 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  height: 48px;
   padding: 8px 10px;
-  border-bottom: 1px solid #1d242c;
+  border-bottom: 1px solid #1d252e;
   background: #0f141a;
+}
+
+.topbarTitle {
+  color: #c7d0d9;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .topbarGroup {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.selectField {
-  min-width: 138px;
-  padding: 6px 8px;
-  border: 1px solid #2a333d;
-  background: #111821;
-  color: #d6dbe1;
 }
 
 .iconButton {
@@ -65,14 +62,13 @@ select {
   height: 32px;
   border: 1px solid #2a333d;
   background: #111821;
-  color: #d6dbe1;
+  color: #d7dde4;
   cursor: pointer;
 }
 
 .iconButton:hover,
-.navItem:hover,
-.selectField:hover {
-  border-color: #3c4854;
+.navItem:hover {
+  border-color: #465565;
 }
 
 .workspace {
@@ -85,18 +81,20 @@ select {
 .inspector {
   display: flex;
   flex-direction: column;
-  width: 280px;
-  min-width: 280px;
+  width: 248px;
+  min-width: 248px;
   gap: 10px;
   padding: 10px;
-  border-right: 1px solid #1d242c;
+  border-right: 1px solid #1d252e;
   background: #0d1218;
   overflow: auto;
 }
 
 .inspector {
+  width: 280px;
+  min-width: 280px;
   border-right: none;
-  border-left: 1px solid #1d242c;
+  border-left: 1px solid #1d252e;
 }
 
 .graphPanel {
@@ -105,90 +103,115 @@ select {
   background: #0a0d11;
 }
 
-.panel,
-.detailSection {
+.panel {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border: 1px solid #1f2730;
+  border: 1px solid #202933;
   background: #10161d;
 }
 
-.panelHeader,
-.detailHeader {
+.panelHeader {
+  color: #8f9aa6;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8c98a5;
 }
 
 .navList,
-.actorEntries,
+.legendList,
 .detailList {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.navItem {
+.navItem,
+.legendRow,
+.detailRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid #202932;
+  min-height: 28px;
+  padding: 5px 7px;
+  border: 1px solid #202933;
   background: #0e141b;
-  color: #d6dbe1;
+  color: #d7dde4;
+}
+
+.navItem {
+  width: 100%;
   cursor: pointer;
   text-align: left;
 }
 
 .navItem.active {
-  border-color: #4c5b69;
-  background: #16202a;
-}
-
-.actorBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.actorHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 2px 4px;
-  color: #9aa6b2;
+  border-color: #526576;
+  background: #17222d;
 }
 
 .detailRow {
-  padding: 6px 8px;
-  border: 1px solid #202932;
-  background: #0d1319;
-  white-space: pre-line;
+  align-items: flex-start;
+  color: #aeb8c3;
+  word-break: break-word;
+}
+
+.inspectorField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 5px 7px;
+  border: 1px solid #202933;
+  background: #0e141b;
+  color: #aeb8c3;
+}
+
+.inspectorField span {
+  width: 42px;
+  min-width: 42px;
+  color: #8f9aa6;
+}
+
+.inspectorInput {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid #2a333d;
+  background: #0b1016;
+  color: #d7dde4;
+}
+
+.legendDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: #071016;
+  font-size: 9px;
+  font-weight: 800;
 }
 
 .react-flow {
   background: #0a0d11;
 }
 
-.react-flow__node {
+.react-flow__node,
+.react-flow__node-formalNode {
   padding: 0;
   border: none;
-  border-radius: 0;
   background: transparent;
-  color: #d6dbe1;
+  color: #d7dde4;
   box-shadow: none;
 }
 
-.react-flow__node-formalNode {
-  border: none;
-  background: transparent;
-  box-shadow: none;
+.react-flow__node-formalNode.selected {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.35));
 }
 
 .react-flow__attribution {
@@ -196,19 +219,32 @@ select {
 }
 
 .react-flow__controls {
-  border: 1px solid #202932;
+  border: 1px solid #202933;
   box-shadow: none;
 }
 
 .react-flow__controls-button {
+  border-bottom: 1px solid #202933;
   background: #10161d;
-  border-bottom: 1px solid #202932;
-  color: #d6dbe1;
+  color: #d7dde4;
 }
 
-.react-flow__minimap {
-  border: 1px solid #202932;
-  background: #0d1218;
+.semanticEdge {
+  stroke-width: 2;
+}
+
+.semanticEdge.edge-value {
+  stroke: #5fc4ea;
+}
+
+.semanticEdge.edge-trigger {
+  stroke: #e8e2c8;
+  stroke-dasharray: 5 4;
+}
+
+.semanticEdge.edge-effect {
+  stroke: #f0a35c;
+  stroke-width: 2.4;
 }
 
 .edgeMark {
@@ -216,109 +252,29 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: #d8eef7;
   color: #071016;
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
-  line-height: 14px;
-  pointer-events: none;
-  text-align: center;
-}
-
-.edgeMark-plus {
-  padding-bottom: 1px;
-}
-
-.edgeMark-equals {
-  padding-bottom: 2px;
-}
-
-.formalNode {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  box-sizing: border-box;
-  width: 240px;
-  height: 144px;
-  border: none;
-  background: transparent;
-}
-
-.formalNodeSvg {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 240px;
-  height: 144px;
+  line-height: 13px;
   pointer-events: none;
 }
 
-.formalNodeShape {
-  fill: #11171e;
-  stroke: currentColor;
-  stroke-width: 2;
+.edgeMark.edge-value,
+.legendDot.edge-value {
+  background: #5fc4ea;
 }
 
-.formalNode-source {
-  color: #d49a3a;
+.edgeMark.edge-trigger,
+.legendDot.edge-trigger {
+  background: #e8e2c8;
 }
 
-.formalNode-timeline,
-.formalNode-event {
-  color: #6aa36f;
-}
-
-.formalNode-input,
-.formalNode-output {
-  color: #7b91aa;
-}
-
-.formalNode-model {
-  color: #b45f5f;
-}
-
-.formalNode-operator {
-  color: #d8eef7;
-}
-
-.formalNode-subgraph {
-  color: #6f89aa;
-}
-
-.formalNode-read {
-  color: #b8a15a;
-}
-
-.formalNode-modifier {
-  color: #8f79b7;
-}
-
-.formalNode-value {
-  color: #57a3a6;
-}
-
-.formalNode-threshold {
-  color: #c05e75;
-}
-
-.formalNode-growth {
-  color: #789b58;
-}
-
-.formalNode-status {
-  color: #9a6e52;
-}
-
-.typeNode {
-  position: relative;
-  box-sizing: border-box;
-  width: 176px;
-  height: 48px;
-  background: transparent;
+.edgeMark.edge-effect,
+.legendDot.edge-effect {
+  background: #f0a35c;
 }
 
 .shapeSvg {
@@ -328,135 +284,68 @@ select {
   overflow: visible;
 }
 
-.typeShape {
-  fill: #5fc4ea;
-}
-
-.typeText {
-  fill: #071016;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.typePort,
-.readPort,
-.subgraphPort,
-.ioPort,
-.receiverPort {
-  fill: #d8eef7;
-  stroke: #11171e;
-  stroke-width: 2;
-}
-
-.subgraphNode {
+.capsuleNode,
+.operatorNode,
+.boxNode {
   position: relative;
-  box-sizing: border-box;
-  width: 208px;
-  height: 48px;
   background: transparent;
 }
 
-.subgraphHandle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.subgraphShape {
-  fill: #11171e;
-  stroke: #6f89aa;
-  stroke-width: 2;
-}
-
-.subgraphText {
-  fill: #e5ebf1;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ioNode {
-  position: relative;
-  box-sizing: border-box;
-  width: 144px;
-  height: 48px;
-  background: transparent;
-}
-
-.ioHandle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.ioShape {
-  fill: #11171e;
-  stroke: #7b91aa;
-  stroke-width: 2;
-}
-
-.ioText {
-  fill: #e0e6ec;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.receiverNode {
-  position: relative;
-  box-sizing: border-box;
-  width: 176px;
-  height: 48px;
-  background: transparent;
-}
-
-.receiverHandle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.receiverShape {
-  fill: #11171e;
-  stroke: #7b91aa;
-  stroke-width: 2;
-}
-
-.receiverText {
-  fill: #d8eef7;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.operatorNode {
-  position: relative;
-  box-sizing: border-box;
-  width: 48px;
-  height: 48px;
-  background: #11171e;
-}
-
-.operatorSvg {
-  display: block;
-  width: 48px;
-  height: 48px;
+.compactNode {
   overflow: visible;
 }
 
-.operatorCircle {
+.capsuleNode {
+  width: 80px;
+  height: 48px;
+}
+
+.constantNode {
+  width: 48px;
+  height: 48px;
+}
+
+.operatorNode {
+  width: 48px;
+  height: 48px;
+}
+
+.boxNode {
+  width: 48px;
+  height: 48px;
+}
+
+.triggerNode,
+.sequenceNode {
+  width: 48px;
+}
+
+.stateShape {
+  fill: #5fc4ea;
+}
+
+.stateSubText {
+  fill: #071016;
+  font-weight: 800;
+}
+
+.stateSubText {
+  font-size: 12px;
+}
+
+.constantShape {
+  fill: #121a22;
+  stroke: #5fc4ea;
+  stroke-width: 2;
+}
+
+.constantText {
+  fill: #d8eef7;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.operatorShape {
   fill: #11171e;
   stroke: #d8eef7;
   stroke-width: 2;
@@ -465,194 +354,101 @@ select {
 .operatorText {
   fill: #d8eef7;
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 26px;
+  font-size: 25px;
   font-weight: 800;
 }
 
-.operatorPort {
-  fill: #d8eef7;
-  stroke: #11171e;
+.triggerShape {
+  fill: #151b21;
+  stroke: #e8e2c8;
   stroke-width: 2;
 }
 
-.operatorHandle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.typeHandle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.readNode {
-  position: relative;
-  box-sizing: border-box;
-  width: 176px;
-  height: 48px;
-  background: transparent;
-}
-
-.readShape {
-  fill: #11171e;
-  stroke: #5fc4ea;
+.interactiveTriggerShape {
+  fill: none;
+  stroke: #e8e2c8;
   stroke-width: 2;
 }
 
-.readText {
-  fill: #d8eef7;
-  font-size: 13px;
-  font-weight: 700;
+.truthTriggerShape {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-width: 2;
 }
 
-.readHandle {
+.effectShape {
+  fill: #151b21;
+  stroke: #f0a35c;
+  stroke-width: 2;
+}
+
+.sequenceShape {
+  fill: #151b21;
+  stroke: #b2d078;
+  stroke-width: 2;
+}
+
+.triggerText,
+.effectText,
+.sequenceText {
+  fill: #e6edf4;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.externalLabel {
   position: absolute;
-  width: 6px;
-  height: 6px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0;
-  transform: none !important;
-}
-
-.formalNodeHeader {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px;
-  border-bottom: 1px solid #222b34;
-  background: #151c24;
-}
-
-.formalNode:has(.formalNodeKind) {
-  cursor: default;
-}
-
-.formalNodeKind {
-  color: #8995a1;
-  font-size: 10px;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-.formalNodeTitle {
-  color: #f0f3f6;
-  font-size: 12px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.formalNodeDetail {
-  position: relative;
-  height: 32px;
-  padding: 0 8px;
-  border-bottom: 1px solid #202832;
-  color: #a7b0ba;
+  left: 50%;
+  top: calc(100% + 4px);
+  max-width: 120px;
+  color: #b8c2cc;
   font-size: 11px;
-  line-height: 32px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 14px;
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%);
   white-space: nowrap;
 }
 
-.formalNodeBody {
-  position: relative;
-  display: flex;
-  gap: 6px;
-  height: 80px;
-  padding: 8px;
+.nodePort {
+  fill: #d8eef7;
+  stroke: #0a0d11;
+  stroke-width: 1.5;
 }
 
-.portColumn,
-.paramColumn {
+.hiddenHandle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+
+.nodeParams {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
-.portColumn {
-  width: 48px;
-  min-width: 48px;
-}
-
-.portColumnRight {
-  align-items: flex-end;
-}
-
-.paramColumn {
-  flex: 1;
-  min-width: 0;
-}
-
-.portRow {
-  position: relative;
-  height: 16px;
-  min-height: 16px;
-  color: #9ca7b2;
-  font-size: 10px;
-  line-height: 16px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.inputPortRow {
-  padding-left: 8px;
-}
-
-.outputPortRow {
-  padding-right: 8px;
-  text-align: right;
-}
-
-.formalHandle {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 8px;
-  height: 8px;
-  border: 2px solid #11171e;
-  border-radius: 50%;
-  background: #a9b6c2;
-}
-
-.inputHandle {
-  left: -4px;
-}
-
-.outputHandle {
-  right: -4px;
-}
-
-.paramRow {
+.nodeParam {
   display: flex;
   align-items: center;
   gap: 5px;
   height: 16px;
-  min-width: 0;
-  color: #9faab5;
+  color: #9da8b4;
   font-size: 10px;
 }
 
-.paramRow span:first-child {
+.nodeParam span:first-child {
   width: 34px;
   min-width: 34px;
   overflow: hidden;
@@ -660,22 +456,53 @@ select {
   white-space: nowrap;
 }
 
-.paramInput,
-.paramValue {
+.nodeInput,
+.nodeValue {
   flex: 1;
   min-width: 0;
   height: 16px;
   padding: 0 5px;
-  border: 1px solid #2a333d;
+  border: 1px solid #29333d;
   background: #0b1016;
-  color: #dbe0e5;
-  font-size: 11px;
+  color: #d7dde4;
+  font-size: 10px;
   line-height: 14px;
 }
 
-.paramValue {
+.nodeValue {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.modeMenu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #384653;
+  background: #0f141a;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.modeMenuItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #2a333d;
+  background: #151c24;
+  color: #d7dde4;
+  cursor: pointer;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.modeMenuItem:hover {
+  border-color: #526576;
+  background: #1b2631;
 }
