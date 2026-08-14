@@ -28,6 +28,9 @@ export function Inspector() {
             />
           </label>
           <div className="detailRow">kind: {selectedNode.kind}</div>
+          {selectedNode.operatorType ? (
+            <div className="detailRow">operator: {selectedNode.operatorType}</div>
+          ) : null}
           {selectedNode.triggerType ? (
             <div className="detailRow">trigger: {selectedNode.triggerType}</div>
           ) : null}

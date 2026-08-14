@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { sampleGraph } from '../data/sampleData';
+import { autoLayoutGraph } from '../lib/autoLayout';
 import type { EffectMode, LogEntry, SystemGraph, SystemNode, TimelinePort } from '../types';
 
 type TimelineInstance = {
@@ -29,24 +30,7 @@ type WorkbenchState = {
   resetSample: () => void;
 };
 
-const initialPositions: Record<string, { x: number; y: number }> = {
-  manual: { x: 32, y: 224 },
-  'skill-timeline': { x: 176, y: 224 },
-  attack: { x: 32, y: 48 },
-  power: { x: 272, y: 48 },
-  multiply: { x: 496, y: 64 },
-  armor: { x: 272, y: 176 },
-  subtract: { x: 640, y: 112 },
-  negative: { x: 784, y: 112 },
-  'damage-effect': { x: 944, y: 96 },
-  life: { x: 1184, y: 96 },
-  zero: { x: 640, y: 320 },
-  lte: { x: 944, y: 304 },
-  'death-trigger': { x: 1120, y: 304 },
-  false: { x: 1120, y: 448 },
-  'death-effect': { x: 1328, y: 352 },
-  alive: { x: 1568, y: 352 },
-};
+const initialPositions = autoLayoutGraph(sampleGraph);
 
 function cloneGraph(graph: SystemGraph): SystemGraph {
   return {
@@ -80,6 +64,23 @@ function parseConstant(node: SystemNode) {
   }
 
   return Number(raw);
+}
+
+function evaluateOperator(node: SystemNode, inputs: Record<string, number | boolean>) {
+  if (node.operatorType === 'multiply') {
+    return Number(inputs.a ?? 0) * Number(inputs.b ?? 0);
+  }
+  if (node.operatorType === 'subtract') {
+    return Number(inputs.a ?? 0) - Number(inputs.b ?? 0);
+  }
+  if (node.operatorType === 'lessOrEqual') {
+    return Number(inputs.a ?? 0) <= Number(inputs.b ?? 0);
+  }
+  if (node.operatorType === 'negate') {
+    return -Number(inputs.value ?? 0);
+  }
+
+  return 0;
 }
 
 function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, number | boolean>): number | boolean {
@@ -116,16 +117,10 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
     return result;
   }, {});
 
-  const a = Number(inputValues.a ?? 0);
-  const b = Number(inputValues.b ?? 0);
   let value: number | boolean = 0;
 
-  if (node.label === '×') {
-    value = a * b;
-  } else if (node.label === '−') {
-    value = node.inputs.length === 1 ? -a : Math.max(0, a - b);
-  } else if (node.label === '≤') {
-    value = a <= b;
+  if (node.kind === 'operator' && node.operatorType) {
+    value = evaluateOperator(node, inputValues);
   }
 
   cache.set(nodeId, value);

@@ -387,6 +387,11 @@ input {
   font-weight: 800;
 }
 
+.operatorText-small {
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
 .triggerShape {
   fill: #151b21;
   stroke: #e8e2c8;

@@ -1,6 +1,7 @@
 export type EdgeKind = 'value' | 'trigger' | 'effect';
 export type EffectMode = '+' | '=' | '×';
 export type TriggerType = 'interactive' | 'truth' | 'timeline';
+export type OperatorType = 'multiply' | 'subtract' | 'lessOrEqual' | 'negate';
 export type NodeKind =
   | 'state'
   | 'constant'
@@ -21,6 +22,7 @@ export type SystemNode = {
   label: string;
   displayValue?: string;
   kind: NodeKind;
+  operatorType?: OperatorType;
   triggerType?: TriggerType;
   timelinePorts?: TimelinePort[];
   inputs: string[];
