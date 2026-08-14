@@ -85,6 +85,20 @@ function modeSymbol(data: FormalNodeData) {
   return data.params.find((param) => param.id === 'mode')?.value ?? '+';
 }
 
+function portClass(port: string) {
+  if (port === 'value' || port === 'a' || port === 'b') {
+    return 'nodePort nodePort-value';
+  }
+  if (port === 'trigger') {
+    return 'nodePort nodePort-trigger';
+  }
+  if (port === 'effect') {
+    return 'nodePort nodePort-effect';
+  }
+
+  return 'nodePort';
+}
+
 export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
   const layout = nodeLayout(data);
   const centerX = layout.width / 2;
@@ -99,10 +113,10 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
             {String(data.current)}
           </text>
           {data.inputs.map((port) => (
-            <circle className="nodePort" cx="0" cy={centerY} key={port} r={PORT_RADIUS} />
+            <circle className={portClass(port)} cx="0" cy={centerY} key={port} r={PORT_RADIUS} />
           ))}
           {data.outputs.map((port) => (
-            <circle className="nodePort" cx={layout.width} cy={centerY} key={port} r={PORT_RADIUS} />
+            <circle className={portClass(port)} cx={layout.width} cy={centerY} key={port} r={PORT_RADIUS} />
           ))}
         </svg>
         <div className="externalLabel">{data.label}</div>
@@ -120,7 +134,7 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
             {data.displayValue ?? ''}
           </text>
           {data.outputs.map((port) => (
-            <circle className="nodePort" cx={layout.width} cy={centerY} key={port} r={PORT_RADIUS} />
+            <circle className={portClass(port)} cx={layout.width} cy={centerY} key={port} r={PORT_RADIUS} />
           ))}
         </svg>
         <div className="externalLabel">{data.label}</div>
@@ -149,10 +163,10 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
             {data.label}
           </text>
           {inputPorts.map((entry) => (
-            <circle className="nodePort" cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+            <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
           ))}
           {outputPorts.map((entry) => (
-            <circle className="nodePort" cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+            <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
           ))}
         </svg>
         {inputPorts.map((entry) => (
@@ -181,7 +195,7 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
 
   const isInteractiveTrigger = data.kind === 'trigger' && data.triggerType === 'interactive';
   const isTruthTrigger = data.kind === 'trigger' && data.triggerType === 'truth';
-  const symbol = data.kind === 'effect' ? modeSymbol(data) : isTruthTrigger ? '↑' : data.kind === 'sequence' ? '↦' : '';
+  const symbol = data.kind === 'effect' ? modeSymbol(data) : data.kind === 'sequence' ? '↦' : '';
   const shapeClass = `${data.kind}Shape`;
   const textClass = `${data.kind}Text`;
 
@@ -201,11 +215,14 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
         <text className={textClass} dominantBaseline="central" textAnchor="middle" x={centerX} y={centerY}>
           {symbol}
         </text>
+        {isTruthTrigger ? (
+          <polyline className="truthTriggerIcon" points="12,32 22,32 22,17 36,17" />
+        ) : null}
         {data.inputs.map((port, index) => (
-          <circle className="nodePort" cx="0" cy={portY(index, data.inputs.length, layout.height)} key={port} r={PORT_RADIUS} />
+          <circle className={portClass(port)} cx="0" cy={portY(index, data.inputs.length, layout.height)} key={port} r={PORT_RADIUS} />
         ))}
         {data.outputs.map((port, index) => (
-          <circle className="nodePort" cx={layout.width} cy={portY(index, data.outputs.length, layout.height)} key={port} r={PORT_RADIUS} />
+          <circle className={portClass(port)} cx={layout.width} cy={portY(index, data.outputs.length, layout.height)} key={port} r={PORT_RADIUS} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>

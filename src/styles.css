@@ -376,6 +376,14 @@ input {
   stroke-width: 2;
 }
 
+.truthTriggerIcon {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
 .effectShape {
   fill: #151b21;
   stroke: #f0a35c;
@@ -416,6 +424,18 @@ input {
   fill: #d8eef7;
   stroke: #0a0d11;
   stroke-width: 1.5;
+}
+
+.nodePort-value {
+  fill: #5fc4ea;
+}
+
+.nodePort-trigger {
+  fill: #e8e2c8;
+}
+
+.nodePort-effect {
+  fill: #f0a35c;
 }
 
 .hiddenHandle {
