@@ -1,5 +1,5 @@
 import type { FormalNodeData } from '../../types';
-import { PORT_RADIUS, PortHandles, nodeLayout, portClass } from './nodeViewUtils';
+import { PortGlyph, PortHandles, nodeLayout } from './nodeViewUtils';
 
 export function ConstantNode({ data }: { data: FormalNodeData }) {
   const layout = nodeLayout(data);
@@ -14,7 +14,7 @@ export function ConstantNode({ data }: { data: FormalNodeData }) {
           {data.displayValue ?? ''}
         </text>
         {data.outputs.map((port) => (
-          <circle className={portClass(port)} cx={layout.width} cy={centerY} key={port} r={PORT_RADIUS} />
+          <PortGlyph direction="output" key={port} port={port} x={layout.width} y={centerY} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>

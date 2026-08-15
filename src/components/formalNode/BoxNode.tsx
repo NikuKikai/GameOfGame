@@ -1,13 +1,12 @@
 import { Handle } from '@xyflow/react';
 import type { FormalNodeData } from '../../types';
 import {
-  PORT_RADIUS,
+  PortGlyph,
   centeredHandle,
   inputPortSide,
   modeSymbol,
   nodeLayout,
   outputPortSide,
-  portClass,
   positionPorts,
 } from './nodeViewUtils';
 
@@ -43,10 +42,10 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
           <polyline className="truthTriggerIcon" points="12,32 22,32 22,17 36,17" />
         ) : null}
         {inputPorts.map((entry) => (
-          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          <PortGlyph direction="input" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
         ))}
         {outputPorts.map((entry) => (
-          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          <PortGlyph direction="output" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>

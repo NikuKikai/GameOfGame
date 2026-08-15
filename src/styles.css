@@ -473,6 +473,7 @@ input {
   line-height: 14px;
   pointer-events: none;
   text-align: center;
+  text-shadow: 0 1px 3px #0a0d11, 0 0 4px #0a0d11, 0 0 1px #0a0d11;
   transform: translateX(-50%);
   white-space: nowrap;
 }
@@ -485,14 +486,25 @@ input {
 
 .nodePort-value {
   fill: #5fc4ea;
+  stroke: #5fc4ea;
 }
 
 .nodePort-trigger {
   fill: #e8e2c8;
+  stroke: #e8e2c8;
 }
 
 .nodePort-effect {
   fill: #f0a35c;
+  stroke: #f0a35c;
+}
+
+.nodePort-input {
+  fill: #0a0d11;
+}
+
+.nodePort-multi {
+  rx: 0;
 }
 
 .hiddenHandle {

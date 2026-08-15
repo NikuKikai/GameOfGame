@@ -4,12 +4,11 @@ import { useWorkbenchStore } from '../../store/useWorkbenchStore';
 import type { FormalNodeData } from '../../types';
 import {
   GRID,
-  PORT_RADIUS,
+  PortGlyph,
   centeredHandle,
   inputPortAlign,
   inputPortSide,
   nodeLayout,
-  portClass,
   positionPorts,
 } from './nodeViewUtils';
 
@@ -64,7 +63,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
         <rect className="timelineTriggerShape" height={timelineLayout.height} rx="10" width={timelineLayout.width} x="0" y="0" />
         <line className="timelineRail" x1={GRID} x2={timelineLayout.width - GRID} y1={railY} y2={railY} />
         {timelineInputPorts.map((entry) => (
-          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          <PortGlyph direction="input" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
         ))}
         {renderedPorts.map((port, index) => {
           const x = GRID * 1.5 + index * GRID;
@@ -75,19 +74,19 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
                 {port.tick}
               </text>
               <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
-              <circle className={portClass(port.port)} cx={x} cy={timelineLayout.height} r={PORT_RADIUS} />
+              <PortGlyph direction="output" port={port.port} x={x} y={timelineLayout.height} />
             </g>
           );
         })}
         {previewPortCount !== null && Array.from({ length: previewOnlyCount }).map((_, index) => {
           const x = GRID * 1.5 + (renderedPorts.length + index) * GRID;
 
-          return (
-            <g className="timelinePreviewPort" key={`preview-${index}`}>
-              <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
-              <circle className="nodePort nodePort-trigger" cx={x} cy={timelineLayout.height} r={PORT_RADIUS} />
-            </g>
-          );
+            return (
+              <g className="timelinePreviewPort" key={`preview-${index}`}>
+                <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
+                <PortGlyph direction="output" port="trigger" x={x} y={timelineLayout.height} />
+              </g>
+            );
         })}
       </svg>
       <div className="externalLabel">{data.label}</div>

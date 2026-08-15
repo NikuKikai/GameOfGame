@@ -33,6 +33,17 @@ function edgeClass(kind: EdgeKind) {
   return `edge-${kind}`;
 }
 
+function edgeColor(kind: EdgeKind) {
+  if (kind === 'trigger') {
+    return '#e8e2c8';
+  }
+  if (kind === 'effect') {
+    return '#f0a35c';
+  }
+
+  return '#5fc4ea';
+}
+
 function SemanticEdge({
   id,
   sourceX,
@@ -108,7 +119,7 @@ function makeEdge(edge: SystemEdge, nodes: SystemNode[]): Edge {
     label: edge.kind === 'effect' ? effectMode(sourceNode) : '',
     type: 'semantic',
     data: { kind: edge.kind },
-    markerEnd: { type: MarkerType.ArrowClosed },
+    markerEnd: { type: MarkerType.ArrowClosed, color: edgeColor(edge.kind) },
   };
 }
 

@@ -153,20 +153,56 @@ export function modeSymbol(data: FormalNodeData) {
 }
 
 export function portClass(port: string) {
+  const classes = ['nodePort'];
+
   if (port === 'value' || port === 'a' || port === 'b') {
-    return 'nodePort nodePort-value';
-  }
-  if (port === 'trigger') {
-    return 'nodePort nodePort-trigger';
-  }
-  if (port.startsWith('out') || port.startsWith('hit')) {
-    return 'nodePort nodePort-trigger';
-  }
-  if (port === 'effect') {
-    return 'nodePort nodePort-effect';
+    classes.push('nodePort-value');
+  } else if (port === 'trigger' || port.startsWith('out') || port.startsWith('hit')) {
+    classes.push('nodePort-trigger');
+  } else if (port === 'effect') {
+    classes.push('nodePort-effect');
   }
 
-  return 'nodePort';
+  return classes.join(' ');
+}
+
+function canConnectMultiple(direction: 'input' | 'output', port: string) {
+  if (direction === 'output') {
+    return true;
+  }
+
+  return port === 'trigger' || port === 'effect';
+}
+
+export function PortGlyph(props: {
+  direction: 'input' | 'output';
+  port: string;
+  x: number;
+  y: number;
+}) {
+  const className = [
+    portClass(props.port),
+    props.direction === 'input' ? 'nodePort-input' : '',
+    canConnectMultiple(props.direction, props.port) ? 'nodePort-multi' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (canConnectMultiple(props.direction, props.port)) {
+    const size = PORT_RADIUS * 2;
+
+    return (
+      <rect
+        className={className}
+        height={size}
+        width={size}
+        x={props.x - size / 2}
+        y={props.y - size / 2}
+      />
+    );
+  }
+
+  return <circle className={className} cx={props.x} cy={props.y} r={PORT_RADIUS} />;
 }
 
 export function PortHandles(props: {

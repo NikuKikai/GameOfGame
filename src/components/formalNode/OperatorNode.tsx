@@ -1,11 +1,10 @@
 import { Handle, Position } from '@xyflow/react';
 import type { FormalNodeData, OperatorType } from '../../types';
 import {
-  PORT_RADIUS,
+  PortGlyph,
   centeredHandle,
   nodeLayout,
   operatorX,
-  portClass,
   portY,
 } from './nodeViewUtils';
 
@@ -56,10 +55,10 @@ export function OperatorNode({ data }: { data: FormalNodeData }) {
           {symbol}
         </text>
         {inputPorts.map((entry) => (
-          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          <PortGlyph direction="input" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
         ))}
         {outputPorts.map((entry) => (
-          <circle className={portClass(entry.port)} cx={entry.x} cy={entry.y} key={entry.port} r={PORT_RADIUS} />
+          <PortGlyph direction="output" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
         ))}
       </svg>
       {inputPorts.map((entry) => (
