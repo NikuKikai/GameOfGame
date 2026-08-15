@@ -30,7 +30,7 @@ function snap(value: number) {
 }
 
 function nodeSize(node: SystemNode): NodeSize {
-  if (node.kind === 'state') {
+  if (node.kind === 'state' || node.kind === 'register') {
     return { width: STATE_WIDTH, height: NODE_SIZE };
   }
 
@@ -45,6 +45,9 @@ function nodeSize(node: SystemNode): NodeSize {
 }
 
 function inputSide(node: SystemNode, port?: string) {
+  if (node.kind === 'register' && port === 'trigger') {
+    return 'top';
+  }
   if (node.kind === 'effect' && port === 'trigger') {
     return 'top';
   }
@@ -85,7 +88,7 @@ function edgeAxis(edge: SystemEdge, nodeById: Map<string, SystemNode>): Axis | n
 }
 
 function nodeRank(node: SystemNode) {
-  if (node.kind === 'state') {
+  if (node.kind === 'state' || node.kind === 'register') {
     return 5;
   }
   if (node.kind === 'operator') {

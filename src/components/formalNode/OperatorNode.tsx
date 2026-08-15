@@ -55,17 +55,17 @@ export function OperatorNode({ data }: { data: FormalNodeData }) {
           {symbol}
         </text>
         {inputPorts.map((entry) => (
-          <PortGlyph direction="input" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
+          <PortGlyph direction="input" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
         ))}
         {outputPorts.map((entry) => (
-          <PortGlyph direction="output" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
+          <PortGlyph direction="output" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
         ))}
       </svg>
       {inputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
-          id={entry.port}
-          key={entry.port}
+          id={entry.port.id}
+          key={entry.port.id}
           position={Position.Left}
           style={centeredHandle(entry.x, entry.y)}
           type="target"
@@ -74,8 +74,8 @@ export function OperatorNode({ data }: { data: FormalNodeData }) {
       {outputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
-          id={entry.port}
-          key={entry.port}
+          id={entry.port.id}
+          key={entry.port.id}
           position={Position.Right}
           style={centeredHandle(entry.x, entry.y)}
           type="source"

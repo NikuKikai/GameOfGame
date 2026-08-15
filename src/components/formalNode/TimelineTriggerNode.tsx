@@ -26,6 +26,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
   const renderedPorts = ports.slice(0, renderedPortCount);
   const previewOnlyCount = Math.max(0, renderedPortCount - renderedPorts.length);
   const timelineInputPorts = positionPorts(data, data.inputs, timelineLayout, inputPortSide, inputPortAlign);
+  const outputPortById = new Map(data.outputs.map((port) => [port.id, port]));
   const railY = GRID * 2;
 
   function startTimelineResize(event: React.PointerEvent<HTMLDivElement>) {
@@ -63,7 +64,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
         <rect className="timelineTriggerShape" height={timelineLayout.height} rx="10" width={timelineLayout.width} x="0" y="0" />
         <line className="timelineRail" x1={GRID} x2={timelineLayout.width - GRID} y1={railY} y2={railY} />
         {timelineInputPorts.map((entry) => (
-          <PortGlyph direction="input" key={entry.port} port={entry.port} x={entry.x} y={entry.y} />
+          <PortGlyph direction="input" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
         ))}
         {renderedPorts.map((port, index) => {
           const x = GRID * 1.5 + index * GRID;
@@ -74,7 +75,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
                 {port.tick}
               </text>
               <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
-              <PortGlyph direction="output" port={port.port} x={x} y={timelineLayout.height} />
+              <PortGlyph direction="output" port={outputPortById.get(port.port) ?? { id: port.port, kind: 'trigger' }} x={x} y={timelineLayout.height} />
             </g>
           );
         })}
@@ -84,7 +85,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
             return (
               <g className="timelinePreviewPort" key={`preview-${index}`}>
                 <line className="timelineTick" x1={x} x2={x} y1={railY - 4} y2={railY + 4} />
-                <PortGlyph direction="output" port="trigger" x={x} y={timelineLayout.height} />
+                <PortGlyph direction="output" port={{ id: `preview-${index}`, kind: 'trigger' }} x={x} y={timelineLayout.height} />
               </g>
             );
         })}
@@ -93,8 +94,8 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
       {timelineInputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
-          id={entry.port}
-          key={entry.port}
+          id={entry.port.id}
+          key={entry.port.id}
           position={entry.handlePosition}
           style={centeredHandle(entry.x, entry.y)}
           type="target"

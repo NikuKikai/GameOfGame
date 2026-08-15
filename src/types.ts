@@ -6,6 +6,7 @@ export type NodeKind =
   | 'state'
   | 'constant'
   | 'operator'
+  | 'register'
   | 'trigger'
   | 'effect'
   | 'sequence';
@@ -17,6 +18,13 @@ export type NodeParameter = {
   editable: boolean;
 };
 
+export type PortKind = EdgeKind;
+
+export type NodePort = {
+  id: string;
+  kind: PortKind;
+};
+
 export type SystemNode = {
   id: string;
   label: string;
@@ -25,8 +33,8 @@ export type SystemNode = {
   operatorType?: OperatorType;
   triggerType?: TriggerType;
   timelinePorts?: TimelinePort[];
-  inputs: string[];
-  outputs: string[];
+  inputs: NodePort[];
+  outputs: NodePort[];
   params: NodeParameter[];
   current?: number | boolean;
   min?: number;

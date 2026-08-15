@@ -14,7 +14,7 @@ export function ConstantNode({ data }: { data: FormalNodeData }) {
           {data.displayValue ?? ''}
         </text>
         {data.outputs.map((port) => (
-          <PortGlyph direction="output" key={port} port={port} x={layout.width} y={centerY} />
+          <PortGlyph direction="output" key={port.id} port={port} x={layout.width} y={centerY} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>

@@ -3,6 +3,7 @@ import type { FormalNodeData } from '../types';
 import { BoxNode } from './formalNode/BoxNode';
 import { ConstantNode } from './formalNode/ConstantNode';
 import { OperatorNode } from './formalNode/OperatorNode';
+import { RegisterNode } from './formalNode/RegisterNode';
 import { StateNode } from './formalNode/StateNode';
 import { TimelineTriggerNode } from './formalNode/TimelineTriggerNode';
 
@@ -19,6 +20,10 @@ export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
 
   if (data.kind === 'operator') {
     return <OperatorNode data={data} />;
+  }
+
+  if (data.kind === 'register') {
+    return <RegisterNode data={data} />;
   }
 
   if (data.kind === 'trigger' && data.triggerType === 'timeline') {

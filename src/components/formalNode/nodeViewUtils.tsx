@@ -1,5 +1,5 @@
 import { Handle, Position } from '@xyflow/react';
-import type { FormalNodeData } from '../../types';
+import type { FormalNodeData, NodePort, PortKind } from '../../types';
 
 export const GRID = 16;
 export const HANDLE_SIZE = 5;
@@ -18,13 +18,17 @@ export type PortAlign = 'start' | 'center';
 
 export type PositionedPort = {
   handlePosition: Position;
-  port: string;
+  port: NodePort;
   x: number;
   y: number;
 };
 
+export function portId(port: NodePort) {
+  return port.id;
+}
+
 export function nodeLayout(data: FormalNodeData): Layout {
-  if (data.kind === 'state') {
+  if (data.kind === 'state' || data.kind === 'register') {
     return { width: STATE_WIDTH, height: NODE_HEIGHT };
   }
   if (data.kind === 'trigger' && data.triggerType === 'timeline') {
@@ -71,11 +75,14 @@ function portSideToHandlePosition(side: PortSide) {
   return Position.Left;
 }
 
-export function inputPortSide(data: FormalNodeData, port: string): PortSide {
-  if (data.kind === 'effect' && port === 'trigger') {
+export function inputPortSide(data: FormalNodeData, port: NodePort): PortSide {
+  if (data.kind === 'register' && port.id === 'trigger') {
     return 'top';
   }
-  if (data.kind === 'trigger' && data.triggerType === 'timeline' && port === 'trigger') {
+  if (data.kind === 'effect' && port.id === 'trigger') {
+    return 'top';
+  }
+  if (data.kind === 'trigger' && data.triggerType === 'timeline' && port.id === 'trigger') {
     return 'top';
   }
 
@@ -112,9 +119,9 @@ function coordinateOnSide(side: PortSide, index: number, count: number, layout: 
 
 export function positionPorts(
   data: FormalNodeData,
-  ports: string[],
+  ports: NodePort[],
   layout: Layout,
-  sideResolver: (data: FormalNodeData, port: string) => PortSide,
+  sideResolver: (data: FormalNodeData, port: NodePort) => PortSide,
   alignResolver: (data: FormalNodeData, side: PortSide) => PortAlign = () => 'center',
 ): PositionedPort[] {
   const sideCounts = ports.reduce<Record<PortSide, number>>(
@@ -152,43 +159,43 @@ export function modeSymbol(data: FormalNodeData) {
   return data.params.find((param) => param.id === 'mode')?.value ?? '+';
 }
 
-export function portClass(port: string) {
+export function portClass(kind: PortKind) {
   const classes = ['nodePort'];
 
-  if (port === 'value' || port === 'a' || port === 'b') {
+  if (kind === 'value') {
     classes.push('nodePort-value');
-  } else if (port === 'trigger' || port.startsWith('out') || port.startsWith('hit')) {
+  } else if (kind === 'trigger') {
     classes.push('nodePort-trigger');
-  } else if (port === 'effect') {
+  } else if (kind === 'effect') {
     classes.push('nodePort-effect');
   }
 
   return classes.join(' ');
 }
 
-function canConnectMultiple(direction: 'input' | 'output', port: string) {
+function canConnectMultiple(direction: 'input' | 'output', kind: PortKind) {
   if (direction === 'output') {
     return true;
   }
 
-  return port === 'trigger' || port === 'effect';
+  return kind === 'trigger' || kind === 'effect';
 }
 
 export function PortGlyph(props: {
   direction: 'input' | 'output';
-  port: string;
+  port: NodePort;
   x: number;
   y: number;
 }) {
   const className = [
-    portClass(props.port),
+    portClass(props.port.kind),
     props.direction === 'input' ? 'nodePort-input' : '',
-    canConnectMultiple(props.direction, props.port) ? 'nodePort-multi' : '',
+    canConnectMultiple(props.direction, props.port.kind) ? 'nodePort-multi' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  if (canConnectMultiple(props.direction, props.port)) {
+  if (canConnectMultiple(props.direction, props.port.kind)) {
     const size = PORT_RADIUS * 2;
 
     return (
@@ -206,8 +213,8 @@ export function PortGlyph(props: {
 }
 
 export function PortHandles(props: {
-  inputs: string[];
-  outputs: string[];
+  inputs: NodePort[];
+  outputs: NodePort[];
   width: number;
   height: number;
 }) {
@@ -219,8 +226,8 @@ export function PortHandles(props: {
       {props.inputs.map((port) => (
         <Handle
           className="hiddenHandle"
-          id={port}
-          key={port}
+          id={port.id}
+          key={port.id}
           position={Position.Left}
           style={centeredHandle(0, inputYValue)}
           type="target"
@@ -229,8 +236,8 @@ export function PortHandles(props: {
       {props.outputs.map((port) => (
         <Handle
           className="hiddenHandle"
-          id={port}
-          key={port}
+          id={port.id}
+          key={port.id}
           position={Position.Right}
           style={centeredHandle(props.width, outputYValue)}
           type="source"

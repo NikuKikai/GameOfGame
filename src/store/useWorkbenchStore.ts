@@ -93,7 +93,7 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
     return 0;
   }
 
-  if (node.kind === 'state') {
+  if (node.kind === 'state' || node.kind === 'register') {
     const value = node.current ?? 0;
     cache.set(nodeId, value);
     return value;
@@ -107,11 +107,11 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
 
   const inputValues = node.inputs.reduce<Record<string, number | boolean>>((result, input) => {
     const edge = graph.edges.find(
-      (entry) => entry.kind === 'value' && entry.target === nodeId && entry.targetHandle === input,
+      (entry) => entry.kind === 'value' && entry.target === nodeId && entry.targetHandle === input.id,
     );
 
     if (edge) {
-      result[input] = evaluateNode(edge.source, graph, cache);
+      result[input.id] = evaluateNode(edge.source, graph, cache);
     }
 
     return result;
@@ -173,6 +173,17 @@ function runTriggeredNode(
   }
 
   if (node.kind === 'trigger' && node.triggerType === 'timeline') {
+    return;
+  }
+
+  if (node.kind === 'register') {
+    const valueEdge = graph.edges.find(
+      (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'value',
+    );
+    node.current = valueEdge ? evaluateNode(valueEdge.source, graph, cache) : 0;
+    log.push(buildLog(`${node.label}: ${String(node.current)}`));
+    cache.clear();
+    runAutomaticTruthTriggers(graph, cache, log);
     return;
   }
 
@@ -427,7 +438,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
           return {
             ...node,
-            outputs: monotonicPorts.map((port) => port.port),
+            outputs: monotonicPorts.map((port) => ({ id: port.port, kind: 'trigger' as const })),
             timelinePorts: monotonicPorts,
           };
         });
@@ -480,7 +491,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
           return {
             ...node,
-            outputs: nextPorts.map((port) => port.port),
+            outputs: nextPorts.map((port) => ({ id: port.port, kind: 'trigger' as const })),
             timelinePorts: nextPorts,
           };
         });
