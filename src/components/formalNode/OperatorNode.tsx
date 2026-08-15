@@ -46,7 +46,7 @@ export function OperatorNode({ data }: { data: FormalNodeData }) {
       <svg aria-hidden="true" className="shapeSvg" viewBox={`0 0 ${layout.width} ${layout.height}`}>
         <circle className="operatorShape" cx={centerX} cy={centerY} r={layout.width / 2 - 1} />
         <text
-          className={`operatorText ${symbol.length > 1 ? 'operatorText-small' : ''}`}
+          className={`operatorText ${symbol.length > 1 ? 'operatorText-small' : 'operatorText-symbol'}`}
           dominantBaseline="central"
           textAnchor="middle"
           x={centerX}

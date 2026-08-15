@@ -399,6 +399,10 @@ input {
   font-weight: 800;
 }
 
+.operatorText-symbol {
+  transform: translateY(-2px);
+}
+
 .operatorText-small {
   font-size: 12px;
   letter-spacing: 0.2px;
@@ -472,6 +476,10 @@ input {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   font-size: 22px;
   font-weight: 800;
+}
+
+.effectText-symbol {
+  transform: translateY(-2px);
 }
 
 .externalLabel {

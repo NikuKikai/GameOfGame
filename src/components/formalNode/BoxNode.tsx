@@ -18,7 +18,7 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
   const isTruthTrigger = data.kind === 'trigger' && data.triggerType === 'truth';
   const symbol = data.kind === 'effect' ? modeSymbol(data) : data.kind === 'sequence' ? '↦' : '';
   const shapeClass = `${data.kind}Shape`;
-  const textClass = `${data.kind}Text`;
+  const textClass = `${data.kind}Text ${data.kind === 'effect' ? 'effectText-symbol' : ''}`;
   const inputPorts = positionPorts(data, data.inputs, layout, inputPortSide);
   const outputPorts = positionPorts(data, data.outputs, layout, outputPortSide);
 
