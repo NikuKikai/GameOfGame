@@ -45,6 +45,9 @@ function nodeSize(node: SystemNode): NodeSize {
 }
 
 function inputSide(node: SystemNode, port?: string) {
+  if (node.kind === 'state' && port === 'owner') {
+    return 'top';
+  }
   if (node.kind === 'register' && port === 'trigger') {
     return 'top';
   }

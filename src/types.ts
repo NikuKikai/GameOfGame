@@ -25,6 +25,12 @@ export type NodePort = {
   kind: PortKind;
 };
 
+export type RuntimeValue = number | boolean | RuntimeObject;
+
+export type RuntimeObject = {
+  [key: string]: RuntimeValue;
+};
+
 export type SystemNode = {
   id: string;
   label: string;
@@ -36,7 +42,7 @@ export type SystemNode = {
   inputs: NodePort[];
   outputs: NodePort[];
   params: NodeParameter[];
-  current?: number | boolean;
+  current?: RuntimeValue;
   min?: number;
   max?: number;
 };

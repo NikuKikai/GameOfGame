@@ -19,6 +19,10 @@ function ports(ids: string[], kind: EdgeKind): NodePort[] {
   return ids.map((id) => port(id, kind));
 }
 
+function stateInputs(hasOwner = false): NodePort[] {
+  return hasOwner ? [port('owner', 'value'), port('effect', 'effect')] : [port('effect', 'effect')];
+}
+
 function node(
   id: string,
   label: string,
@@ -73,24 +77,30 @@ export const sampleGraph: SystemGraph = {
       { id: 'tl-hit-0', label: 'hit0', port: 'hit0', tick: 0 },
       { id: 'tl-hit-1', label: 'hit1', port: 'hit1', tick: 60 },
     ]),
-    node('attack', 'Attack', 'state', ports(['effect'], 'effect'), ports(['value'], 'value'), [
+    node('attacker', 'Attacker', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(32, 160),
+    ], { Attack: 120 }),
+    node('target', 'Target', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(864, 160),
+    ], { Life: 1000, Armor: 30, Alive: true }),
+    node('attack', 'Attack', 'state', stateInputs(true), ports(['value'], 'value'), [
       ...position(32, 288),
       parameter('min', 'min', '0', false),
       parameter('max', 'max', '999', false),
-    ], 120, 0, 999),
-    node('life', 'Life', 'state', ports(['effect'], 'effect'), ports(['value'], 'value'), [
+    ], undefined, 0, 999),
+    node('life', 'Life', 'state', stateInputs(true), ports(['value'], 'value'), [
       ...position(864, 288),
       parameter('min', 'min', '0', false),
       parameter('max', 'max', '1000', false),
-    ], 1000, 0, 1000),
+    ], undefined, 0, 1000),
     node('power', 'Power', 'constant', [], ports(['value'], 'value'), [
       ...position(64, 416),
       parameter('value', 'value', '2.4'),
     ], undefined, undefined, undefined, '2.4'),
-    node('armor', 'Armor', 'constant', [], ports(['value'], 'value'), [
+    node('armor', 'Armor', 'state', stateInputs(true), ports(['value'], 'value'), [
       ...position(192, 416),
-      parameter('value', 'value', '30'),
-    ], undefined, undefined, undefined, '30'),
+      parameter('min', 'min', '0', false),
+    ], undefined, 0),
     node('zero', 'Zero', 'constant', [], ports(['value'], 'value'), [
       ...position(896, 416),
       parameter('value', 'value', '0', false),
@@ -118,16 +128,20 @@ export const sampleGraph: SystemGraph = {
       ...position(1152, 416),
       parameter('mode', 'mode', '=', false),
     ]),
-    node('alive', 'Alive', 'state', ports(['effect'], 'effect'), ports(['value'], 'value'), [
+    node('alive', 'Alive', 'state', stateInputs(true), ports(['value'], 'value'), [
       ...position(1280, 416),
       parameter('type', 'type', 'boolean', false),
-    ], true),
+    ]),
   ],
   edges: [
     { id: 'e-manual-timeline', source: 'manual', target: 'skill-timeline', kind: 'trigger', sourceHandle: 'trigger', targetHandle: 'trigger' },
     { id: 'e-timeline-register-0', source: 'skill-timeline', target: 'damage-register', kind: 'trigger', sourceHandle: 'store', targetHandle: 'trigger' },
     { id: 'e-timeline-damage-0', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit0', targetHandle: 'trigger' },
     { id: 'e-timeline-damage-1', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit1', targetHandle: 'trigger' },
+    { id: 'e-attacker-attack-owner', source: 'attacker', target: 'attack', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
+    { id: 'e-target-armor-owner', source: 'target', target: 'armor', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
+    { id: 'e-target-life-owner', source: 'target', target: 'life', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
+    { id: 'e-target-alive-owner', source: 'target', target: 'alive', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
     { id: 'e-attack-mul', source: 'attack', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },
     { id: 'e-power-mul', source: 'power', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'b' },
     { id: 'e-mul-sub', source: 'multiply', target: 'subtract', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },

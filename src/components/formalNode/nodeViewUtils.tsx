@@ -76,6 +76,9 @@ function portSideToHandlePosition(side: PortSide) {
 }
 
 export function inputPortSide(data: FormalNodeData, port: NodePort): PortSide {
+  if (data.kind === 'state' && port.id === 'owner') {
+    return 'top';
+  }
   if (data.kind === 'register' && port.id === 'trigger') {
     return 'top';
   }

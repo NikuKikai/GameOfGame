@@ -16,7 +16,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getNodePosition, useWorkbenchStore } from '../store/useWorkbenchStore';
-import type { EdgeKind, FormalNodeData, SystemEdge, SystemNode } from '../types';
+import type { EdgeKind, FormalNodeData, RuntimeValue, SystemEdge, SystemNode } from '../types';
 import { FormalNode } from './FormalNode';
 
 const nodeTypes = {
@@ -90,13 +90,68 @@ function SemanticEdge({
   );
 }
 
-function makeNode(node: SystemNode, selectedNodeId: string): Node<FormalNodeData, 'formalNode'> {
+function isRuntimeObject(value: RuntimeValue | undefined): value is Record<string, RuntimeValue> {
+  return Boolean(value) && typeof value === 'object';
+}
+
+function resolveStateCurrent(
+  node: SystemNode,
+  nodes: SystemNode[],
+  edges: SystemEdge[],
+  visited = new Set<string>(),
+): RuntimeValue | undefined {
+  if (visited.has(node.id)) {
+    return node.current;
+  }
+
+  visited.add(node.id);
+
+  const ownerEdge = edges.find(
+    (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
+  );
+
+  if (!ownerEdge) {
+    return node.current;
+  }
+
+  const ownerNode = nodes.find((candidate) => candidate.id === ownerEdge.source);
+  const ownerValue =
+    ownerNode?.kind === 'state'
+      ? resolveStateCurrent(ownerNode, nodes, edges, visited)
+      : ownerNode?.current;
+
+  if (!isRuntimeObject(ownerValue)) {
+    return node.current;
+  }
+
+  return ownerValue[node.label] ?? 0;
+}
+
+function renderNodeData(node: SystemNode, nodes: SystemNode[], edges: SystemEdge[]): SystemNode {
+  if (node.kind !== 'state') {
+    return node;
+  }
+
+  return {
+    ...node,
+    current: resolveStateCurrent(node, nodes, edges),
+  };
+}
+
+function makeNode(
+  node: SystemNode,
+  nodes: SystemNode[],
+  edges: SystemEdge[],
+  selectedNodeId: string,
+): Node<FormalNodeData, 'formalNode'> {
+  const dataNode = renderNodeData(node, nodes, edges);
+
   return {
     id: node.id,
     position: getNodePosition(node),
     selected: node.id === selectedNodeId,
     data: {
-      ...node,
+      ...dataNode,
       nodeId: node.id,
     },
     type: 'formalNode',
@@ -127,6 +182,7 @@ export function FocusGraph() {
   const graph = useWorkbenchStore((state) => state.graph);
   const selectedNodeId = useWorkbenchStore((state) => state.selectedNodeId);
   const selectNode = useWorkbenchStore((state) => state.selectNode);
+  const triggerInteractive = useWorkbenchStore((state) => state.triggerInteractive);
   const updateEffectMode = useWorkbenchStore((state) => state.updateEffectMode);
   const updateNodePosition = useWorkbenchStore((state) => state.updateNodePosition);
   const [modeMenu, setModeMenu] = useState<{
@@ -135,9 +191,10 @@ export function FocusGraph() {
     y: number;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const interactionClickTimerRef = useRef<number | null>(null);
   const graphData = useMemo(
     () => ({
-      nodes: graph.nodes.map((node) => makeNode(node, selectedNodeId)),
+      nodes: graph.nodes.map((node) => makeNode(node, graph.nodes, graph.edges, selectedNodeId)),
       edges: graph.edges.map((edge) => makeEdge(edge, graph.nodes)),
     }),
     [graph, selectedNodeId],
@@ -160,6 +217,22 @@ export function FocusGraph() {
     });
   }
 
+  function clearInteractionClickTimer() {
+    if (interactionClickTimerRef.current !== null) {
+      window.clearTimeout(interactionClickTimerRef.current);
+      interactionClickTimerRef.current = null;
+    }
+  }
+
+  function triggerInteractiveNode(node: Node<FormalNodeData, 'formalNode'>) {
+    if (node.data.kind !== 'trigger' || node.data.triggerType !== 'interactive') {
+      return false;
+    }
+
+    triggerInteractive(node.id);
+    return true;
+  }
+
   return (
     <section className="graphPanel">
       <ReactFlow
@@ -175,9 +248,8 @@ export function FocusGraph() {
         onEdgesChange={onEdgesChange}
         onNodeDoubleClick={(_, node) => {
           suppressClickRef.current = true;
-          if (node.id === 'manual') {
-            useWorkbenchStore.getState().triggerManual();
-          }
+          clearInteractionClickTimer();
+          triggerInteractiveNode(node as Node<FormalNodeData, 'formalNode'>);
           window.setTimeout(() => {
             suppressClickRef.current = false;
           }, 120);
@@ -185,6 +257,15 @@ export function FocusGraph() {
         onNodeClick={(event, node) => {
           if (suppressClickRef.current || event.detail > 1) {
             return;
+          }
+
+          const formalNode = node as Node<FormalNodeData, 'formalNode'>;
+          if (formalNode.data.kind === 'trigger' && formalNode.data.triggerType === 'interactive') {
+            clearInteractionClickTimer();
+            interactionClickTimerRef.current = window.setTimeout(() => {
+              triggerInteractiveNode(formalNode);
+              interactionClickTimerRef.current = null;
+            }, 180);
           }
 
           selectNode(node.id);

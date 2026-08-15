@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { sampleGraph } from '../data/sampleData';
 import { autoLayoutGraph } from '../lib/autoLayout';
-import type { EffectMode, LogEntry, SystemGraph, SystemNode, TimelinePort } from '../types';
+import type { EffectMode, LogEntry, RuntimeObject, RuntimeValue, SystemGraph, SystemNode, TimelinePort } from '../types';
 
 type TimelineInstance = {
   id: string;
@@ -24,6 +24,7 @@ type WorkbenchState = {
   updateTimelinePort: (nodeId: string, portId: string, patch: Partial<Pick<TimelinePort, 'label' | 'port' | 'tick'>>) => void;
   resizeTimelinePorts: (nodeId: string, count: number) => void;
   updateNodePosition: (nodeId: string, position: { x: number; y: number }) => void;
+  triggerInteractive: (nodeId: string) => void;
   triggerManual: () => void;
   stepTimeline: () => void;
   runTimelines: () => void;
@@ -36,11 +37,20 @@ function cloneGraph(graph: SystemGraph): SystemGraph {
   return {
     nodes: graph.nodes.map((node) => ({
       ...node,
+      current: cloneValue(node.current),
       timelinePorts: node.timelinePorts?.map((port) => ({ ...port })),
       params: node.params.map((param) => ({ ...param })),
     })),
     edges: graph.edges.map((edge) => ({ ...edge })),
   };
+}
+
+function cloneValue(value: RuntimeValue | undefined): RuntimeValue | undefined {
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cloneValue(entry)])) as RuntimeObject;
 }
 
 function buildLog(label: string): LogEntry {
@@ -66,7 +76,7 @@ function parseConstant(node: SystemNode) {
   return Number(raw);
 }
 
-function evaluateOperator(node: SystemNode, inputs: Record<string, number | boolean>) {
+function evaluateOperator(node: SystemNode, inputs: Record<string, RuntimeValue>) {
   if (node.operatorType === 'multiply') {
     return Number(inputs.a ?? 0) * Number(inputs.b ?? 0);
   }
@@ -83,7 +93,48 @@ function evaluateOperator(node: SystemNode, inputs: Record<string, number | bool
   return 0;
 }
 
-function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, number | boolean>): number | boolean {
+type StateReference = {
+  node: SystemNode;
+  get: () => RuntimeValue;
+  set: (value: RuntimeValue) => void;
+};
+
+function isRuntimeObject(value: RuntimeValue): value is RuntimeObject {
+  return typeof value === 'object' && value !== null;
+}
+
+function resolveStateReference(
+  node: SystemNode,
+  graph: SystemGraph,
+  cache: Map<string, RuntimeValue>,
+): StateReference {
+  const ownerEdge = graph.edges.find(
+    (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
+  );
+
+  if (ownerEdge) {
+    const owner = evaluateNode(ownerEdge.source, graph, cache);
+    if (isRuntimeObject(owner)) {
+      return {
+        node,
+        get: () => owner[node.label] ?? 0,
+        set: (value) => {
+          owner[node.label] = value;
+        },
+      };
+    }
+  }
+
+  return {
+    node,
+    get: () => node.current ?? 0,
+    set: (value) => {
+      node.current = value;
+    },
+  };
+}
+
+function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, RuntimeValue>): RuntimeValue {
   if (cache.has(nodeId)) {
     return cache.get(nodeId) ?? 0;
   }
@@ -94,7 +145,7 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
   }
 
   if (node.kind === 'state' || node.kind === 'register') {
-    const value = node.current ?? 0;
+    const value = node.kind === 'state' ? resolveStateReference(node, graph, cache).get() : node.current ?? 0;
     cache.set(nodeId, value);
     return value;
   }
@@ -105,7 +156,7 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
     return value;
   }
 
-  const inputValues = node.inputs.reduce<Record<string, number | boolean>>((result, input) => {
+  const inputValues = node.inputs.reduce<Record<string, RuntimeValue>>((result, input) => {
     const edge = graph.edges.find(
       (entry) => entry.kind === 'value' && entry.target === nodeId && entry.targetHandle === input.id,
     );
@@ -117,7 +168,7 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
     return result;
   }, {});
 
-  let value: number | boolean = 0;
+  let value: RuntimeValue = 0;
 
   if (node.kind === 'operator' && node.operatorType) {
     value = evaluateOperator(node, inputValues);
@@ -128,38 +179,41 @@ function evaluateNode(nodeId: string, graph: SystemGraph, cache: Map<string, num
 }
 
 function applyEffect(
-  target: SystemNode,
-  amount: number | boolean,
+  target: StateReference,
+  amount: RuntimeValue,
   mode: 'add' | 'set' | 'multiply',
 ) {
   if (mode === 'set') {
-    target.current = amount;
+    target.set(amount);
     return;
   }
 
-  const current = Number(target.current ?? 0);
+  const current = Number(target.get() ?? 0);
   const numericAmount = Number(amount);
+  let nextValue: RuntimeValue;
 
   if (mode === 'multiply') {
-    target.current = current * numericAmount;
+    nextValue = current * numericAmount;
   } else {
-    target.current = current + numericAmount;
+    nextValue = current + numericAmount;
   }
 
-  if (typeof target.current === 'number') {
-    if (typeof target.min === 'number') {
-      target.current = Math.max(target.min, target.current);
+  if (typeof nextValue === 'number') {
+    if (typeof target.node.min === 'number') {
+      nextValue = Math.max(target.node.min, nextValue);
     }
-    if (typeof target.max === 'number') {
-      target.current = Math.min(target.max, target.current);
+    if (typeof target.node.max === 'number') {
+      nextValue = Math.min(target.node.max, nextValue);
     }
   }
+
+  target.set(nextValue);
 }
 
 function runTriggeredNode(
   nodeId: string,
   graph: SystemGraph,
-  cache: Map<string, number | boolean>,
+  cache: Map<string, RuntimeValue>,
   log: LogEntry[],
 ) {
   const node = graph.nodes.find((entry) => entry.id === nodeId);
@@ -200,12 +254,12 @@ function runTriggeredNode(
     .filter((edge) => edge.kind === 'effect' && edge.source === nodeId)
     .forEach((edge) => {
       const target = graph.nodes.find((entry) => entry.id === edge.target);
-      if (!target) {
+      if (!target || target.kind !== 'state') {
         return;
       }
 
       const mode = readParameter(node, 'mode');
-      applyEffect(target, sampledValue, mode === '=' ? 'set' : mode === '×' ? 'multiply' : 'add');
+      applyEffect(resolveStateReference(target, graph, cache), sampledValue, mode === '=' ? 'set' : mode === '×' ? 'multiply' : 'add');
       log.push(buildLog(`${node.label} ${mode || '+'} ${target.label}: ${String(sampledValue)}`));
     });
 
@@ -241,7 +295,7 @@ function runTimelineStep(
     }
 
     const ports = timelinePorts(node);
-    const cache = new Map<string, number | boolean>();
+    const cache = new Map<string, RuntimeValue>();
     let nextIndex = instance.nextIndex;
     const localTick = currentTick - instance.startTick;
 
@@ -299,7 +353,7 @@ function runTimelinesToEnd(
 function runTruthTrigger(
   node: SystemNode,
   graph: SystemGraph,
-  cache: Map<string, number | boolean>,
+  cache: Map<string, RuntimeValue>,
   log: LogEntry[],
 ) {
     const conditionEdge = graph.edges.find(
@@ -327,7 +381,7 @@ function runTruthTrigger(
 
 function runAutomaticTruthTriggers(
   graph: SystemGraph,
-  cache: Map<string, number | boolean>,
+  cache: Map<string, RuntimeValue>,
   log: LogEntry[],
 ) {
   graph.nodes
@@ -339,13 +393,13 @@ function runAutomaticTruthTriggers(
     .forEach((node) => runTruthTrigger(node, graph, cache, log));
 }
 
-function runManual(graph: SystemGraph, currentTick: number) {
-  const cache = new Map<string, number | boolean>();
+function runInteractive(graph: SystemGraph, currentTick: number, nodeId: string) {
+  const cache = new Map<string, RuntimeValue>();
   const log: LogEntry[] = [];
   const timelineInstances: TimelineInstance[] = [];
 
   graph.edges
-    .filter((edge) => edge.kind === 'trigger' && edge.source === 'manual')
+    .filter((edge) => edge.kind === 'trigger' && edge.source === nodeId)
     .forEach((edge) => {
       const target = graph.nodes.find((node) => node.id === edge.target);
       if (target?.triggerType === 'timeline') {
@@ -527,10 +581,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         ),
       },
     })),
-  triggerManual: () =>
+  triggerInteractive: (nodeId) =>
     set((state) => {
       const graph = cloneGraph(state.graph);
-      const result = runManual(graph, state.currentTick);
+      const result = runInteractive(graph, state.currentTick, nodeId);
       const firstStepLog: LogEntry[] = [];
       const nextTimelineInstances = runTimelineStep(graph, result.timelineInstances, state.currentTick, firstStepLog);
 
@@ -540,6 +594,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         log: [...firstStepLog, ...result.log, ...state.log].slice(0, 12),
       };
     }),
+  triggerManual: () => get().triggerInteractive('manual'),
   stepTimeline: () =>
     set((state) => {
       const graph = cloneGraph(state.graph);

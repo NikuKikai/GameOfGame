@@ -1,27 +1,68 @@
 import type { FormalNodeData } from '../../types';
-import { PortGlyph, PortHandles, nodeLayout } from './nodeViewUtils';
+import {
+  PortGlyph,
+  centeredHandle,
+  inputPortSide,
+  nodeLayout,
+  outputPortSide,
+  positionPorts,
+} from './nodeViewUtils';
+import { Handle } from '@xyflow/react';
+
+function displayValue(value: FormalNodeData['current']) {
+  if (value === undefined) {
+    return '';
+  }
+
+  if (value && typeof value === 'object') {
+    return 'Object';
+  }
+
+  return String(value);
+}
 
 export function StateNode({ data }: { data: FormalNodeData }) {
   const layout = nodeLayout(data);
   const centerX = layout.width / 2;
   const centerY = layout.height / 2;
+  const inputPorts = positionPorts(data, data.inputs, layout, inputPortSide);
+  const outputPorts = positionPorts(data, data.outputs, layout, outputPortSide);
 
   return (
     <div className="compactNode capsuleNode stateNode" title={data.label}>
       <svg aria-hidden="true" className="shapeSvg" viewBox={`0 0 ${layout.width} ${layout.height}`}>
         <rect className="stateShape" height={layout.height} rx={layout.height / 2} width={layout.width} />
         <text className="stateSubText" dominantBaseline="central" textAnchor="middle" x={centerX} y={centerY}>
-          {String(data.current)}
+          {displayValue(data.current)}
         </text>
-        {data.inputs.map((port) => (
-          <PortGlyph direction="input" key={port.id} port={port} x={0} y={centerY} />
+        {inputPorts.map((entry) => (
+          <PortGlyph direction="input" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
         ))}
-        {data.outputs.map((port) => (
-          <PortGlyph direction="output" key={port.id} port={port} x={layout.width} y={centerY} />
+        {outputPorts.map((entry) => (
+          <PortGlyph direction="output" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>
-      <PortHandles height={layout.height} inputs={data.inputs} outputs={data.outputs} width={layout.width} />
+      {inputPorts.map((entry) => (
+        <Handle
+          className="hiddenHandle"
+          id={entry.port.id}
+          key={entry.port.id}
+          position={entry.handlePosition}
+          style={centeredHandle(entry.x, entry.y)}
+          type="target"
+        />
+      ))}
+      {outputPorts.map((entry) => (
+        <Handle
+          className="hiddenHandle"
+          id={entry.port.id}
+          key={entry.port.id}
+          position={entry.handlePosition}
+          style={centeredHandle(entry.x, entry.y)}
+          type="source"
+        />
+      ))}
     </div>
   );
 }
