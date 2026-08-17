@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { FaArrowsRotate, FaForwardStep, FaPause, FaPlay } from 'react-icons/fa6';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 
-export function TopBar() {
+export function TopBar({
+  view,
+  onViewChange,
+}: {
+  view: 'graph' | 'concept';
+  onViewChange: (view: 'graph' | 'concept') => void;
+}) {
   const stepTimeline = useWorkbenchStore((state) => state.stepTimeline);
   const resetSample = useWorkbenchStore((state) => state.resetSample);
   const currentTick = useWorkbenchStore((state) => state.currentTick);
@@ -27,7 +33,27 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <div className="topbarTitle">Formal System V2</div>
+      <div className="topbarGroup">
+        <div className="topbarTitle">Formal System V2</div>
+        <div className="tabGroup">
+          <button
+            className={`tabButton ${view === 'graph' ? 'active' : ''}`}
+            onClick={() => onViewChange('graph')}
+            title="Show the editable graph view."
+            type="button"
+          >
+            Graph
+          </button>
+          <button
+            className={`tabButton ${view === 'concept' ? 'active' : ''}`}
+            onClick={() => onViewChange('concept')}
+            title="Show the reusable-instance concept sketch."
+            type="button"
+          >
+            Concept
+          </button>
+        </div>
+      </div>
       <div className="topbarGroup">
         <div className="tickReadout" title="Current simulation tick.">
           tick {currentTick}

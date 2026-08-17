@@ -5,6 +5,11 @@ export type GraphPosition = {
   y: number;
 };
 
+export type GraphLayout = {
+  positions: Record<string, GraphPosition>;
+  sizes: Record<string, NodeSize>;
+};
+
 type Axis = 'horizontal' | 'vertical';
 
 type ChainCandidate = {
@@ -19,6 +24,9 @@ const ORIGIN_X = GRID * 2;
 const ORIGIN_Y = GRID * 18;
 const NODE_SIZE = GRID * 3;
 const STATE_WIDTH = GRID * 5;
+const SCOPE_PADDING_X = GRID * 4;
+const SCOPE_PADDING_TOP = GRID * 4;
+const SCOPE_PADDING_BOTTOM = GRID * 3;
 
 type NodeSize = {
   width: number;
@@ -30,6 +38,13 @@ function snap(value: number) {
 }
 
 function nodeSize(node: SystemNode): NodeSize {
+  if (node.kind === 'scope') {
+    return {
+      width: Math.max(GRID * 9, requireNumberParam(node, 'width')),
+      height: Math.max(GRID * 7, requireNumberParam(node, 'height')),
+    };
+  }
+
   if (node.kind === 'state' || node.kind === 'register') {
     return { width: STATE_WIDTH, height: NODE_SIZE };
   }
@@ -44,7 +59,28 @@ function nodeSize(node: SystemNode): NodeSize {
   return { width: NODE_SIZE, height: NODE_SIZE };
 }
 
+function requireNumberParam(node: SystemNode, id: string) {
+  const value = Number(node.params.find((param) => param.id === id)?.value);
+
+  if (!Number.isFinite(value)) {
+    throw new Error(`autoLayout: node "${node.id}" is missing numeric "${id}".`);
+  }
+
+  return value;
+}
+
+function currentPosition(node: SystemNode): GraphPosition {
+  return {
+    x: requireNumberParam(node, 'x'),
+    y: requireNumberParam(node, 'y'),
+  };
+}
+
 function inputSide(node: SystemNode, port?: string) {
+  if (port === '__top') {
+    return 'top';
+  }
+
   if (node.kind === 'state' && port === 'owner') {
     return 'top';
   }
@@ -61,7 +97,11 @@ function inputSide(node: SystemNode, port?: string) {
   return 'left';
 }
 
-function outputSide(node: SystemNode) {
+function outputSide(node: SystemNode, port?: string) {
+  if (port === '__bottom') {
+    return 'bottom';
+  }
+
   if (node.kind === 'trigger') {
     return 'bottom';
   }
@@ -77,7 +117,7 @@ function edgeAxis(edge: SystemEdge, nodeById: Map<string, SystemNode>): Axis | n
     return null;
   }
 
-  const sourceSide = outputSide(source);
+  const sourceSide = outputSide(source, edge.sourceHandle);
   const targetSide = inputSide(target, edge.targetHandle);
 
   if (sourceSide === 'right' && targetSide === 'left') {
@@ -443,7 +483,7 @@ function placeCandidate(
   });
 }
 
-export function autoLayoutGraph(graph: SystemGraph): Record<string, GraphPosition> {
+function autoLayoutFlatGraph(graph: SystemGraph, origin: GraphPosition = { x: ORIGIN_X, y: ORIGIN_Y }): Record<string, GraphPosition> {
   const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
   const positions: Record<string, GraphPosition> = {};
   const placed = new Set<string>();
@@ -460,10 +500,408 @@ export function autoLayoutGraph(graph: SystemGraph): Record<string, GraphPositio
       const previous = graph.nodes.filter((entry) => !placed.has(entry.id)).at(index - 1);
       const previousPosition = previous ? positions[previous.id] : undefined;
       positions[node.id] = {
-        x: previousPosition && previous ? previousPosition.x + nodeSize(previous).width + GAP : ORIGIN_X,
-        y: ORIGIN_Y + (NODE_SIZE + GAP) * 3,
+        x: previousPosition && previous ? previousPosition.x + nodeSize(previous).width + GAP : origin.x,
+        y: origin.y + (NODE_SIZE + GAP) * 3,
       };
     });
 
+  const minX = Math.min(...Object.values(positions).map((position) => position.x), origin.x);
+  const minY = Math.min(...Object.values(positions).map((position) => position.y), origin.y);
+
+  Object.entries(positions).forEach(([id, position]) => {
+    positions[id] = {
+      x: snap(position.x - minX + origin.x),
+      y: snap(position.y - minY + origin.y),
+    };
+  });
+
   return positions;
+}
+
+function containsNode(scope: SystemNode, node: SystemNode) {
+  const scopePosition = currentPosition(scope);
+  const scopeSize = nodeSize(scope);
+  const nodePosition = currentPosition(node);
+  const size = nodeSize(node);
+  const center = {
+    x: nodePosition.x + size.width / 2,
+    y: nodePosition.y + size.height / 2,
+  };
+
+  return (
+    node.id !== scope.id &&
+    center.x >= scopePosition.x &&
+    center.x <= scopePosition.x + scopeSize.width &&
+    center.y >= scopePosition.y &&
+    center.y <= scopePosition.y + scopeSize.height
+  );
+}
+
+function directScopeId(node: SystemNode, scopes: SystemNode[]) {
+  const containingScopes = scopes
+    .filter((scope) => containsNode(scope, node))
+    .sort((a, b) => nodeSize(a).width * nodeSize(a).height - nodeSize(b).width * nodeSize(b).height);
+
+  return containingScopes[0]?.id ?? null;
+}
+
+function boundsOf(ids: string[], positions: Record<string, GraphPosition>, sizes: Record<string, NodeSize>) {
+  const bounds = ids.reduce(
+    (result, id) => {
+      const position = positions[id];
+      const size = sizes[id];
+
+      if (!position || !size) {
+        return result;
+      }
+
+      return {
+        minX: Math.min(result.minX, position.x),
+        minY: Math.min(result.minY, position.y),
+        maxX: Math.max(result.maxX, position.x + size.width),
+        maxY: Math.max(result.maxY, position.y + size.height),
+      };
+    },
+    { minX: Number.POSITIVE_INFINITY, minY: Number.POSITIVE_INFINITY, maxX: Number.NEGATIVE_INFINITY, maxY: Number.NEGATIVE_INFINITY },
+  );
+
+  if (!Number.isFinite(bounds.minX)) {
+    return { minX: ORIGIN_X, minY: ORIGIN_Y, maxX: ORIGIN_X, maxY: ORIGIN_Y };
+  }
+
+  return bounds;
+}
+
+function moveSubtree(
+  scopeId: string,
+  delta: GraphPosition,
+  childScopeIds: Map<string, string[]>,
+  childNodeIds: Map<string | null, string[]>,
+  positions: Record<string, GraphPosition>,
+) {
+  positions[scopeId] = {
+    x: positions[scopeId].x + delta.x,
+    y: positions[scopeId].y + delta.y,
+  };
+
+  childNodeIds.get(scopeId)?.forEach((nodeId) => {
+    if (!positions[nodeId]) {
+      return;
+    }
+
+    positions[nodeId] = {
+      x: positions[nodeId].x + delta.x,
+      y: positions[nodeId].y + delta.y,
+    };
+  });
+  childScopeIds.get(scopeId)?.forEach((childId) => moveSubtree(childId, delta, childScopeIds, childNodeIds, positions));
+}
+
+function scopedSubgraph(graph: SystemGraph, ids: Set<string>): SystemGraph {
+  return {
+    nodes: graph.nodes.filter((node) => ids.has(node.id)),
+    edges: graph.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
+  };
+}
+
+function withComputedSizes(graph: SystemGraph, sizes: Record<string, NodeSize>): SystemGraph {
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => {
+      const size = sizes[node.id];
+
+      return node.kind === 'scope' && size
+        ? {
+            ...node,
+            params: [
+              ...node.params.filter((param) => param.id !== 'width' && param.id !== 'height'),
+              { id: 'width', label: 'width', value: String(size.width), editable: false },
+              { id: 'height', label: 'height', value: String(size.height), editable: false },
+            ],
+          }
+        : node;
+    }),
+  };
+}
+
+function topLevelUnitId(
+  nodeId: string,
+  ownerScopeByNode: Map<string, string | null>,
+  parentScopeByScope: Map<string, string | null>,
+) {
+  let unitId = ownerScopeByNode.get(nodeId) ?? nodeId;
+
+  while (unitId && parentScopeByScope.get(unitId)) {
+    unitId = parentScopeByScope.get(unitId) as string;
+  }
+
+  return unitId;
+}
+
+function portPoint(
+  node: SystemNode,
+  position: GraphPosition,
+  port: string | undefined,
+  isOutput: boolean,
+) {
+  const size = nodeSize(node);
+  const side = isOutput ? outputSide(node, port) : inputSide(node, port);
+
+  if (side === 'top') {
+    return { x: position.x + size.width / 2, y: position.y };
+  }
+  if (side === 'bottom') {
+    return { x: position.x + size.width / 2, y: position.y + size.height };
+  }
+  if (side === 'left') {
+    return { x: position.x, y: position.y + size.height / 2 };
+  }
+
+  return { x: position.x + size.width, y: position.y + size.height / 2 };
+}
+
+function moveTopLevelUnit(
+  unitId: string,
+  delta: GraphPosition,
+  nodeById: Map<string, SystemNode>,
+  childScopeIds: Map<string, string[]>,
+  childNodeIds: Map<string | null, string[]>,
+  positions: Record<string, GraphPosition>,
+) {
+  if (delta.x === 0 && delta.y === 0) {
+    return;
+  }
+
+  if (nodeById.get(unitId)?.kind === 'scope') {
+    moveSubtree(unitId, delta, childScopeIds, childNodeIds, positions);
+    return;
+  }
+
+  positions[unitId] = {
+    x: positions[unitId].x + delta.x,
+    y: positions[unitId].y + delta.y,
+  };
+}
+
+function alignTopLevelPorts(
+  graph: SystemGraph,
+  topLevelIds: Set<string>,
+  ownerScopeByNode: Map<string, string | null>,
+  parentScopeByScope: Map<string, string | null>,
+  childScopeIds: Map<string, string[]>,
+  childNodeIds: Map<string | null, string[]>,
+  positions: Record<string, GraphPosition>,
+) {
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+
+  graph.edges.forEach((edge) => {
+    const sourceUnitId = topLevelUnitId(edge.source, ownerScopeByNode, parentScopeByScope);
+    const targetUnitId = topLevelUnitId(edge.target, ownerScopeByNode, parentScopeByScope);
+
+    if (
+      !sourceUnitId ||
+      !targetUnitId ||
+      sourceUnitId === targetUnitId ||
+      !topLevelIds.has(sourceUnitId) ||
+      !topLevelIds.has(targetUnitId)
+    ) {
+      return;
+    }
+
+    const sourceNode = nodeById.get(edge.source);
+    const targetNode = nodeById.get(edge.target);
+    if (!sourceNode || !targetNode || !positions[edge.source] || !positions[edge.target]) {
+      return;
+    }
+
+    const sourcePoint = portPoint(sourceNode, positions[edge.source], edge.sourceHandle, true);
+    const targetPoint = portPoint(targetNode, positions[edge.target], edge.targetHandle, false);
+    const axis = edgeAxis(edge, nodeById);
+
+    if (axis === 'horizontal') {
+      moveTopLevelUnit(targetUnitId, { x: 0, y: snap(sourcePoint.y - targetPoint.y) }, nodeById, childScopeIds, childNodeIds, positions);
+    }
+    if (axis === 'vertical') {
+      moveTopLevelUnit(targetUnitId, { x: snap(sourcePoint.x - targetPoint.x), y: 0 }, nodeById, childScopeIds, childNodeIds, positions);
+    }
+  });
+}
+
+function normalizeLayoutPositions(positions: Record<string, GraphPosition>) {
+  const values = Object.values(positions);
+  const minX = Math.min(...values.map((position) => position.x));
+  const minY = Math.min(...values.map((position) => position.y));
+  const delta = {
+    x: snap(ORIGIN_X - minX),
+    y: snap(ORIGIN_Y - minY),
+  };
+
+  Object.entries(positions).forEach(([id, position]) => {
+    positions[id] = {
+      x: position.x + delta.x,
+      y: position.y + delta.y,
+    };
+  });
+}
+
+function collapsedTopLevelGraph(
+  graph: SystemGraph,
+  topLevelIds: Set<string>,
+  ownerScopeByNode: Map<string, string | null>,
+  parentScopeByScope: Map<string, string | null>,
+  sizes: Record<string, NodeSize>,
+): SystemGraph {
+  const topLevelNodes = graph.nodes.filter((node) => topLevelIds.has(node.id));
+  const edgeKeys = new Set<string>();
+  const edges: SystemEdge[] = [];
+
+  graph.edges.forEach((edge) => {
+    const source = topLevelUnitId(edge.source, ownerScopeByNode, parentScopeByScope);
+    const target = topLevelUnitId(edge.target, ownerScopeByNode, parentScopeByScope);
+    const originalSource = graph.nodes.find((node) => node.id === edge.source);
+    const originalTarget = graph.nodes.find((node) => node.id === edge.target);
+
+    if (!source || !target || source === target || !topLevelIds.has(source) || !topLevelIds.has(target)) {
+      return;
+    }
+
+    const key = `${source}->${target}:${edge.kind}:${edge.sourceHandle ?? ''}:${edge.targetHandle ?? ''}`;
+    if (edgeKeys.has(key)) {
+      return;
+    }
+
+    edgeKeys.add(key);
+    edges.push({
+      ...edge,
+      id: `collapsed-${edge.id}`,
+      source,
+      sourceHandle:
+        originalSource && outputSide(originalSource, edge.sourceHandle) === 'bottom'
+          ? '__bottom'
+          : edge.sourceHandle,
+      target,
+      targetHandle:
+        originalTarget && inputSide(originalTarget, edge.targetHandle) === 'top'
+          ? '__top'
+          : edge.targetHandle,
+    });
+  });
+
+  return withComputedSizes({ nodes: topLevelNodes, edges }, sizes);
+}
+
+export function autoLayoutGraphLayout(graph: SystemGraph): GraphLayout {
+  const scopes = graph.nodes.filter((node) => node.kind === 'scope');
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const ownerScopeByNode = new Map(
+    graph.nodes
+      .filter((node) => node.kind !== 'scope')
+      .map((node) => [node.id, directScopeId(node, scopes)]),
+  );
+  const parentScopeByScope = new Map(scopes.map((scope) => [scope.id, directScopeId(scope, scopes)]));
+  const childScopeIds = new Map<string | null, string[]>();
+  const childNodeIds = new Map<string | null, string[]>();
+  const positions: Record<string, GraphPosition> = {};
+  const sizes: Record<string, NodeSize> = Object.fromEntries(graph.nodes.map((node) => [node.id, nodeSize(node)]));
+
+  parentScopeByScope.forEach((parentId, scopeId) => {
+    childScopeIds.set(parentId, [...(childScopeIds.get(parentId) ?? []), scopeId]);
+  });
+  ownerScopeByNode.forEach((scopeId, nodeId) => {
+    childNodeIds.set(scopeId, [...(childNodeIds.get(scopeId) ?? []), nodeId]);
+  });
+
+  function layoutScope(scopeId: string) {
+    childScopeIds.get(scopeId)?.forEach(layoutScope);
+
+    const directIds = new Set([...(childNodeIds.get(scopeId) ?? []), ...(childScopeIds.get(scopeId) ?? [])]);
+    const localPositions = autoLayoutFlatGraph(withComputedSizes(scopedSubgraph(graph, directIds), sizes), {
+      x: SCOPE_PADDING_X,
+      y: SCOPE_PADDING_TOP,
+    });
+
+    directIds.forEach((id) => {
+      const previousPosition = positions[id] ?? localPositions[id] ?? { x: SCOPE_PADDING_X, y: SCOPE_PADDING_TOP };
+      const nextPosition = localPositions[id] ?? previousPosition;
+      const delta = {
+        x: nextPosition.x - previousPosition.x,
+        y: nextPosition.y - previousPosition.y,
+      };
+
+      if (nodeById.get(id)?.kind === 'scope' && positions[id]) {
+        moveSubtree(id, delta, childScopeIds as Map<string, string[]>, childNodeIds, positions);
+      } else {
+        positions[id] = nextPosition;
+      }
+    });
+
+    const containedIds = [...directIds].filter((id) => positions[id]);
+    const bounds = boundsOf(containedIds, positions, sizes);
+    const offset = {
+      x: SCOPE_PADDING_X - bounds.minX,
+      y: SCOPE_PADDING_TOP - bounds.minY,
+    };
+
+    containedIds.forEach((id) => {
+      if (nodeById.get(id)?.kind === 'scope') {
+        moveSubtree(id, offset, childScopeIds as Map<string, string[]>, childNodeIds, positions);
+      } else {
+        positions[id] = {
+          x: positions[id].x + offset.x,
+          y: positions[id].y + offset.y,
+        };
+      }
+    });
+
+    const normalizedBounds = boundsOf(containedIds, positions, sizes);
+    positions[scopeId] = { x: 0, y: 0 };
+    sizes[scopeId] = {
+      width: snap(normalizedBounds.maxX + SCOPE_PADDING_X),
+      height: snap(normalizedBounds.maxY + SCOPE_PADDING_BOTTOM),
+    };
+  }
+
+  childScopeIds.get(null)?.forEach(layoutScope);
+
+  const topLevelIds = new Set([...(childNodeIds.get(null) ?? []), ...(childScopeIds.get(null) ?? [])]);
+  const topLevelGraph = collapsedTopLevelGraph(
+    graph,
+    topLevelIds,
+    ownerScopeByNode,
+    parentScopeByScope,
+    sizes,
+  );
+  const topLevelPositions = autoLayoutFlatGraph(topLevelGraph, { x: ORIGIN_X, y: ORIGIN_Y });
+
+  topLevelIds.forEach((id) => {
+    const previousPosition = positions[id] ?? { x: 0, y: 0 };
+    const nextPosition = topLevelPositions[id] ?? previousPosition;
+    const delta = {
+      x: nextPosition.x - previousPosition.x,
+      y: nextPosition.y - previousPosition.y,
+    };
+
+    if (nodeById.get(id)?.kind === 'scope' && positions[id]) {
+      moveSubtree(id, delta, childScopeIds as Map<string, string[]>, childNodeIds, positions);
+    } else {
+      positions[id] = nextPosition;
+    }
+  });
+
+  alignTopLevelPorts(
+    graph,
+    topLevelIds,
+    ownerScopeByNode,
+    parentScopeByScope,
+    childScopeIds as Map<string, string[]>,
+    childNodeIds,
+    positions,
+  );
+  normalizeLayoutPositions(positions);
+
+  return { positions, sizes };
+}
+
+export function autoLayoutGraph(graph: SystemGraph): Record<string, GraphPosition> {
+  return autoLayoutGraphLayout(graph).positions;
 }

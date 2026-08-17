@@ -94,6 +94,52 @@ function isRuntimeObject(value: RuntimeValue | undefined): value is Record<strin
   return Boolean(value) && typeof value === 'object';
 }
 
+function numberParam(node: SystemNode, id: string, fallback: number) {
+  const value = Number(node.params.find((param) => param.id === id)?.value);
+
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function nodeBounds(node: SystemNode) {
+  const position = getNodePosition(node);
+
+  return {
+    ...position,
+    width: numberParam(node, 'width', 80),
+    height: numberParam(node, 'height', 48),
+  };
+}
+
+function containingScopes(node: SystemNode, nodes: SystemNode[]) {
+  const bounds = nodeBounds(node);
+  const center = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+
+  return nodes
+    .filter((candidate) => candidate.kind === 'scope' && candidate.id !== node.id)
+    .filter((scope) => {
+      const scopeBounds = nodeBounds(scope);
+
+      return (
+        center.x >= scopeBounds.x &&
+        center.x <= scopeBounds.x + scopeBounds.width &&
+        center.y >= scopeBounds.y &&
+        center.y <= scopeBounds.y + scopeBounds.height
+      );
+    })
+    .sort((a, b) => nodeBounds(a).width * nodeBounds(a).height - nodeBounds(b).width * nodeBounds(b).height);
+}
+
+function scopeOwnerEdge(node: SystemNode, nodes: SystemNode[], edges: SystemEdge[]) {
+  const scope = containingScopes(node, nodes)[0];
+
+  return scope
+    ? edges.find((edge) => edge.kind === 'value' && edge.target === scope.id && edge.targetHandle === 'owner')
+    : undefined;
+}
+
 function resolveStateCurrent(
   node: SystemNode,
   nodes: SystemNode[],
@@ -106,9 +152,10 @@ function resolveStateCurrent(
 
   visited.add(node.id);
 
-  const ownerEdge = edges.find(
-    (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
-  );
+  const ownerEdge =
+    edges.find(
+      (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
+    ) ?? scopeOwnerEdge(node, nodes, edges);
 
   if (!ownerEdge) {
     return node.current;
@@ -128,6 +175,18 @@ function resolveStateCurrent(
 }
 
 function renderNodeData(node: SystemNode, nodes: SystemNode[], edges: SystemEdge[]): SystemNode {
+  if (node.kind === 'scope') {
+    const ownerEdge = edges.find(
+      (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
+    );
+    const ownerNode = ownerEdge ? nodes.find((candidate) => candidate.id === ownerEdge.source) : undefined;
+
+    return {
+      ...node,
+      displayValue: ownerNode?.label ?? '',
+    };
+  }
+
   if (node.kind !== 'state') {
     return node;
   }
@@ -150,6 +209,7 @@ function makeNode(
     id: node.id,
     position: getNodePosition(node),
     selected: node.id === selectedNodeId,
+    zIndex: node.kind === 'scope' ? 0 : 1,
     data: {
       ...dataNode,
       nodeId: node.id,
@@ -185,6 +245,7 @@ export function FocusGraph() {
   const triggerInteractive = useWorkbenchStore((state) => state.triggerInteractive);
   const updateEffectMode = useWorkbenchStore((state) => state.updateEffectMode);
   const updateNodePosition = useWorkbenchStore((state) => state.updateNodePosition);
+  const updateNodePositions = useWorkbenchStore((state) => state.updateNodePositions);
   const [modeMenu, setModeMenu] = useState<{
     nodeId: string;
     x: number;
@@ -201,6 +262,11 @@ export function FocusGraph() {
   );
   const [nodes, setNodes, onNodesChange] = useNodesState(graphData.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graphData.edges);
+  const scopeDragRef = useRef<{
+    scopeId: string;
+    scopeStart: { x: number; y: number };
+    memberStarts: Record<string, { x: number; y: number }>;
+  } | null>(null);
 
   useEffect(() => {
     setNodes(graphData.nodes);
@@ -212,9 +278,90 @@ export function FocusGraph() {
 
     changes.forEach((change) => {
       if (change.type === 'position' && change.dragging === false && change.position) {
-        updateNodePosition(change.id, change.position);
+        const changedNode = graph.nodes.find((node) => node.id === change.id);
+
+        if (changedNode?.kind !== 'scope') {
+          updateNodePosition(change.id, change.position);
+        }
       }
     });
+  }
+
+  function beginScopeDrag(node: Node<FormalNodeData, 'formalNode'>) {
+    if (node.data.kind !== 'scope') {
+      scopeDragRef.current = null;
+      return;
+    }
+
+    const scopeNode = graph.nodes.find((entry) => entry.id === node.id);
+    if (!scopeNode) {
+      scopeDragRef.current = null;
+      return;
+    }
+
+    scopeDragRef.current = {
+      scopeId: node.id,
+      scopeStart: getNodePosition(scopeNode),
+      memberStarts: Object.fromEntries(
+        graph.nodes
+          .filter((entry) => containingScopes(entry, graph.nodes).some((scope) => scope.id === node.id))
+          .map((entry) => [entry.id, getNodePosition(entry)]),
+      ),
+    };
+  }
+
+  function moveScopeMembers(node: Node<FormalNodeData, 'formalNode'>) {
+    const drag = scopeDragRef.current;
+    if (!drag || drag.scopeId !== node.id) {
+      return;
+    }
+
+    const delta = {
+      x: node.position.x - drag.scopeStart.x,
+      y: node.position.y - drag.scopeStart.y,
+    };
+
+    setNodes((currentNodes) =>
+      currentNodes.map((entry) => {
+        const memberStart = drag.memberStarts[entry.id];
+
+        return memberStart
+          ? {
+              ...entry,
+              position: {
+                x: memberStart.x + delta.x,
+                y: memberStart.y + delta.y,
+              },
+            }
+          : entry;
+      }),
+    );
+  }
+
+  function commitScopeDrag(node: Node<FormalNodeData, 'formalNode'>) {
+    const drag = scopeDragRef.current;
+    if (!drag || drag.scopeId !== node.id) {
+      scopeDragRef.current = null;
+      return;
+    }
+
+    const delta = {
+      x: node.position.x - drag.scopeStart.x,
+      y: node.position.y - drag.scopeStart.y,
+    };
+    const positions: Record<string, { x: number; y: number }> = {
+      [node.id]: node.position,
+    };
+
+    Object.entries(drag.memberStarts).forEach(([nodeId, position]) => {
+      positions[nodeId] = {
+        x: position.x + delta.x,
+        y: position.y + delta.y,
+      };
+    });
+
+    updateNodePositions(positions);
+    scopeDragRef.current = null;
   }
 
   function clearInteractionClickTimer() {
@@ -280,10 +427,15 @@ export function FocusGraph() {
           selectNode(node.id);
           setModeMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
         }}
-        onNodeDragStart={() => {
-          suppressClickRef.current = true;
+        onNodeDrag={(_, node) => {
+          moveScopeMembers(node as Node<FormalNodeData, 'formalNode'>);
         }}
-        onNodeDragStop={() => {
+        onNodeDragStart={(_, node) => {
+          suppressClickRef.current = true;
+          beginScopeDrag(node as Node<FormalNodeData, 'formalNode'>);
+        }}
+        onNodeDragStop={(_, node) => {
+          commitScopeDrag(node as Node<FormalNodeData, 'formalNode'>);
           window.setTimeout(() => {
             suppressClickRef.current = false;
           }, 120);

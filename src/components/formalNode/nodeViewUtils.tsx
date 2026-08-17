@@ -28,6 +28,13 @@ export function portId(port: NodePort) {
 }
 
 export function nodeLayout(data: FormalNodeData): Layout {
+  if (data.kind === 'scope') {
+    return {
+      width: Number(data.params.find((param) => param.id === 'width')?.value ?? 320),
+      height: Number(data.params.find((param) => param.id === 'height')?.value ?? 224),
+    };
+  }
+
   if (data.kind === 'state' || data.kind === 'register') {
     return { width: STATE_WIDTH, height: NODE_HEIGHT };
   }

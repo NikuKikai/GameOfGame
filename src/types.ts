@@ -3,6 +3,7 @@ export type EffectMode = '+' | '=' | '×';
 export type TriggerType = 'interactive' | 'truth' | 'timeline';
 export type OperatorType = 'multiply' | 'subtract' | 'lessOrEqual' | 'negate';
 export type NodeKind =
+  | 'scope'
   | 'state'
   | 'constant'
   | 'operator'

@@ -23,7 +23,9 @@ type WorkbenchState = {
   updateEffectMode: (nodeId: string, mode: EffectMode) => void;
   updateTimelinePort: (nodeId: string, portId: string, patch: Partial<Pick<TimelinePort, 'label' | 'port' | 'tick'>>) => void;
   resizeTimelinePorts: (nodeId: string, count: number) => void;
+  updateNodeSize: (nodeId: string, size: { width: number; height: number }) => void;
   updateNodePosition: (nodeId: string, position: { x: number; y: number }) => void;
+  updateNodePositions: (positions: Record<string, { x: number; y: number }>) => void;
   triggerInteractive: (nodeId: string) => void;
   triggerManual: () => void;
   stepTimeline: () => void;
@@ -103,14 +105,63 @@ function isRuntimeObject(value: RuntimeValue): value is RuntimeObject {
   return typeof value === 'object' && value !== null;
 }
 
+function readNodeNumber(node: SystemNode, parameterId: string, fallback: number) {
+  const value = Number(readParameter(node, parameterId));
+
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function getNodeBounds(node: SystemNode) {
+  const position = getNodePosition(node);
+
+  return {
+    ...position,
+    width: readNodeNumber(node, 'width', 80),
+    height: readNodeNumber(node, 'height', 48),
+  };
+}
+
+function findContainingScopes(node: SystemNode, graph: SystemGraph) {
+  const bounds = getNodeBounds(node);
+  const center = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+
+  return graph.nodes
+    .filter((candidate) => candidate.kind === 'scope' && candidate.id !== node.id)
+    .filter((scope) => {
+      const scopeBounds = getNodeBounds(scope);
+
+      return (
+        center.x >= scopeBounds.x &&
+        center.x <= scopeBounds.x + scopeBounds.width &&
+        center.y >= scopeBounds.y &&
+        center.y <= scopeBounds.y + scopeBounds.height
+      );
+    })
+    .sort((a, b) => getNodeBounds(a).width * getNodeBounds(a).height - getNodeBounds(b).width * getNodeBounds(b).height);
+}
+
+function findScopeOwnerEdge(node: SystemNode, graph: SystemGraph) {
+  const scope = findContainingScopes(node, graph)[0];
+
+  return scope
+    ? graph.edges.find(
+        (edge) => edge.kind === 'value' && edge.target === scope.id && edge.targetHandle === 'owner',
+      )
+    : undefined;
+}
+
 function resolveStateReference(
   node: SystemNode,
   graph: SystemGraph,
   cache: Map<string, RuntimeValue>,
 ): StateReference {
-  const ownerEdge = graph.edges.find(
-    (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
-  );
+  const ownerEdge =
+    graph.edges.find(
+      (edge) => edge.kind === 'value' && edge.target === node.id && edge.targetHandle === 'owner',
+    ) ?? findScopeOwnerEdge(node, graph);
 
   if (ownerEdge) {
     const owner = evaluateNode(ownerEdge.source, graph, cache);
@@ -563,6 +614,24 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         },
       };
     }),
+  updateNodeSize: (nodeId, size) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        nodes: state.graph.nodes.map((node) =>
+          node.id === nodeId
+            ? {
+                ...node,
+                params: [
+                  ...node.params.filter((param) => param.id !== 'width' && param.id !== 'height'),
+                  { id: 'width', label: 'width', value: String(size.width), editable: false },
+                  { id: 'height', label: 'height', value: String(size.height), editable: false },
+                ],
+              }
+            : node,
+        ),
+      },
+    })),
   updateNodePosition: (nodeId, position) =>
     set((state) => ({
       graph: {
@@ -579,6 +648,26 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
               }
             : node,
         ),
+      },
+    })),
+  updateNodePositions: (positions) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        nodes: state.graph.nodes.map((node) => {
+          const position = positions[node.id];
+
+          return position
+            ? {
+                ...node,
+                params: [
+                  ...node.params.filter((param) => param.id !== 'x' && param.id !== 'y'),
+                  { id: 'x', label: 'x', value: String(position.x), editable: false },
+                  { id: 'y', label: 'y', value: String(position.y), editable: false },
+                ],
+              }
+            : node;
+        }),
       },
     })),
   triggerInteractive: (nodeId) =>

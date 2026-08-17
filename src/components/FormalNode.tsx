@@ -4,12 +4,17 @@ import { BoxNode } from './formalNode/BoxNode';
 import { ConstantNode } from './formalNode/ConstantNode';
 import { OperatorNode } from './formalNode/OperatorNode';
 import { RegisterNode } from './formalNode/RegisterNode';
+import { ScopeNode } from './formalNode/ScopeNode';
 import { StateNode } from './formalNode/StateNode';
 import { TimelineTriggerNode } from './formalNode/TimelineTriggerNode';
 
 type FormalFlowNode = Node<FormalNodeData, 'formalNode'>;
 
 export function FormalNode({ data }: NodeProps<FormalFlowNode>) {
+  if (data.kind === 'scope') {
+    return <ScopeNode data={data} />;
+  }
+
   if (data.kind === 'state') {
     return <StateNode data={data} />;
   }

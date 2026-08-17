@@ -118,16 +118,129 @@ Life --value--> <=
 
 The simulator checks truth-conditioned triggers after effect application, so the graph does not need a separate trigger edge only to force evaluation order.
 
-## Initial Prototype Scope
+## Scope and Invocation
 
-The first implementation uses one graph with:
+Reusable graphs need concrete objects to enter a template without duplicating that template for every object combination. V2 uses scope containers for this.
 
-- `Life` state
-- `Attack` state
-- Damage calculation from `Attack * Power - Armor`
-- `Damage Effect` generator
-- Manual interactive trigger
-- `Life <= 0` built from value, constant, comparison, and truth-conditioned trigger nodes
-- Damage resolution followed by a post-effect death trigger
+A scope is a visual container that receives one owner object. It is not a special state type.
 
-Actor subgraphs, spatial targeting, AI simulation, and reusable templates are intentionally excluded from the first V2 prototype.
+```text
+object --value--> Object Scope
+```
+
+Inside an object scope:
+
+- `Ref` nodes read or write named state on the scope owner.
+- actor-owned `Local` nodes store persistent process state under the scope owner.
+- ordinary calculation nodes do not gain ownership; they only consume values.
+
+Only nodes with persistent state need scope ownership. Temporary query results, spatial hits, filters, aggregates, and ordinary formula values do not need a scope unless they maintain local state across ticks or triggers.
+
+### Owner Injection
+
+The owner of a scope is injected by a `value` edge. The user does not type an owner name.
+
+```text
+Invoke --value(object A)--> Object Scope
+Invoke --value(object B)--> Object Scope
+```
+
+The graph may contain any number of object scopes. Each scope receives an owner object from upstream graph structure. The owner object may represent any domain entity or constructed context object.
+
+Scopes may overlap or nest. This is allowed because scope only defines the default owner for local state and references inside that container.
+
+### Overlap and Nesting
+
+Scope membership is spatial in the editor but must resolve to an explicit owner rule in the graph model.
+
+If a `Ref` node is inside exactly one scope, that scope provides the node's default owner.
+
+```text
+Object Scope(A)
+  Value Ref -> ref owner = A
+```
+
+If a `Ref` node is inside nested scopes, the innermost scope provides the default owner.
+
+```text
+Object Scope(A)
+  Object Scope(B)
+    Value Ref -> ref owner = B
+```
+
+The outer owner is still available through explicit value edges if needed, but it is not the default owner for an implicit `Ref`.
+
+If a `Ref` node is inside overlapping scopes with no nesting order, implicit owner resolution is invalid. The editor should reject that placement unless the `Ref` receives an explicit owner input.
+
+```text
+Object Scope(A) overlaps Object Scope(B)
+  Value Ref -> invalid unless owner input is explicit
+```
+
+`Local` nodes follow a different rule. They use the full scope context as their owner key.
+
+```text
+Object Scope(A)
+  Local -> local owner = (A)
+
+Object Scope(A)
+  Object Scope(B)
+    Local -> local owner = (A, B)
+
+Object Scope(A) overlaps Object Scope(B)
+  Local -> local owner = stable_tuple(A, B)
+```
+
+This makes nested and overlapping scopes meaningful for persistent process state. A `Local` inside `B` nested in `A` is not merely owned by `B`; it is owned by the `(A, B)` context.
+
+The tuple order must be stable. Nested scopes use outer-to-inner order. Overlapping scopes must use a graph-defined stable order, such as explicit scope order stored in the graph model, not draw order or incidental geometry.
+
+Nodes that do not need ownership, such as pure operators, constants, stateless filters, query nodes, and transient aggregate nodes, may sit inside or across scopes without selecting an owner. Their placement is visual only unless they contain persistent local state.
+
+Effect targets are resolved by the target `Ref` node's owner, not by the effect generator's position. A generator outside a scope may still write to a `Ref` inside a scope through an `effect` edge.
+
+### Execution Scope
+
+An execution is created by an invocation event. It is also represented as an object and may be connected to a scope.
+
+```text
+Invoke --trigger--> Cast Start
+Invoke --value(execution object)--> Execution Scope
+```
+
+Inside an execution scope:
+
+- execution-owned `Local` nodes store state for this one invocation.
+- examples include sampled registers, timers, delayed queues, or temporary process memory.
+
+Execution scope is not a separate fundamental kind from object scope. It is a scope whose owner object is the execution object.
+
+### Invocation Chain
+
+A typical action pipeline is:
+
+```text
+Global State --value--> Concat
+Main Actor   --value--> Concat
+Concat       --value--> Iterator
+Iterator     --trigger/value--> Player Input or AI
+Player Input / AI --value--> Spatial Model
+Spatial Model --value--> Object Scopes
+Spatial Model --trigger--> Cast Start
+```
+
+The spatial model is a plugin-style node. It may implement domain-specific selection, relation, collision, range, or filtering logic internally. The graph only sees its object and trigger outputs.
+
+### Scope Rules
+
+- Scope ownership is structural: moving a `Local` or `Ref` node into a scope changes its default owner.
+- A scope should receive exactly one owner object input for a given execution context.
+- `Ref` nodes inside a non-overlapping scope context use the innermost scope owner unless explicitly connected to another object source.
+- `Ref` nodes in an overlapping scope region are invalid unless explicitly connected to an owner object.
+- `Local` nodes inside a scope store by `(node id, owner tuple)`.
+- `Local` nodes outside any scope are invalid unless their node type is explicitly stateless.
+- `value` and `effect` edges still define data and mutation flow; scope only defines ownership of persistent node state and default reference owner.
+
+Owner also defines lifetime. When an owner object is destroyed, the states and local runtime entries owned by that object or by tuples containing that object become unreachable and should be released by the runtime. In an implementation with ordinary object references and garbage collection, this can fall out naturally if local storage is keyed through owner objects rather than detached string identifiers.
+
+This keeps the graph reusable without hardcoded role keywords. Domain names are ordinary object values produced by upstream nodes.

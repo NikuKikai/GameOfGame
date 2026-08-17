@@ -1,4 +1,4 @@
-import { FaBolt, FaCircleDot, FaDiamond, FaEquals, FaGauge, FaTimeline } from 'react-icons/fa6';
+import { FaBolt, FaCircleDot, FaDiamond, FaEquals, FaGauge, FaRegSquare, FaTimeline } from 'react-icons/fa6';
 import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import type { NodeKind } from '../types';
 
@@ -6,6 +6,7 @@ const icons: Record<NodeKind, JSX.Element> = {
   constant: <FaEquals />,
   effect: <FaDiamond />,
   operator: <FaCircleDot />,
+  scope: <FaRegSquare />,
   sequence: <FaTimeline />,
   state: <FaGauge />,
   trigger: <FaBolt />,

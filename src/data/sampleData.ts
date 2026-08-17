@@ -11,6 +11,13 @@ function position(x: number, y: number) {
   ];
 }
 
+function size(width: number, height: number) {
+  return [
+    parameter('width', 'width', String(width), false),
+    parameter('height', 'height', String(height), false),
+  ];
+}
+
 function port(id: string, kind: EdgeKind): NodePort {
   return { id, kind };
 }
@@ -69,79 +76,86 @@ function operatorNode(id: string, label: string, operatorType: OperatorType, x: 
   return node(id, label, 'operator', [], [], position(x, y), undefined, undefined, undefined, undefined, undefined, undefined, operatorType);
 }
 
+function scopeNode(id: string, label: string, x: number, y: number, width: number, height: number) {
+  return node(id, label, 'scope', ports(['owner'], 'value'), [], [
+    ...position(x, y),
+    ...size(width, height),
+  ]);
+}
+
 export const sampleGraph: SystemGraph = {
   nodes: [
-    node('manual', 'Manual', 'trigger', [], ports(['trigger'], 'trigger'), position(576, 32), undefined, undefined, undefined, undefined, 'interactive'),
-    node('skill-timeline', 'Skill Timeline', 'trigger', ports(['trigger'], 'trigger'), ports(['store', 'hit0', 'hit1'], 'trigger'), position(576, 160), undefined, undefined, undefined, undefined, 'timeline', [
+    scopeNode('actor-scope', '', 32, 448, 752, 416),
+    scopeNode('target-scope', '', 1616, 576, 624, 320),
+    node('manual', 'Manual', 'trigger', [], ports(['trigger'], 'trigger'), position(656, 288), undefined, undefined, undefined, undefined, 'interactive'),
+    node('skill-timeline', 'Skill Timeline', 'trigger', ports(['trigger'], 'trigger'), ports(['store', 'hit0', 'hit1'], 'trigger'), position(640, 512), undefined, undefined, undefined, undefined, 'timeline', [
       { id: 'tl-store-0', label: 'store', port: 'store', tick: 0 },
       { id: 'tl-hit-0', label: 'hit0', port: 'hit0', tick: 0 },
       { id: 'tl-hit-1', label: 'hit1', port: 'hit1', tick: 60 },
     ]),
     node('attacker', 'Attacker', 'state', stateInputs(), ports(['value'], 'value'), [
-      ...position(32, 160),
+      ...position(496, 416),
     ], { Attack: 120 }),
     node('target', 'Target', 'state', stateInputs(), ports(['value'], 'value'), [
-      ...position(864, 160),
+      ...position(1456, 544),
     ], { Life: 1000, Armor: 30, Alive: true }),
-    node('attack', 'Attack', 'state', stateInputs(true), ports(['value'], 'value'), [
-      ...position(32, 288),
+    node('attack', 'Attack', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(96, 640),
       parameter('min', 'min', '0', false),
       parameter('max', 'max', '999', false),
     ], undefined, 0, 999),
-    node('life', 'Life', 'state', stateInputs(true), ports(['value'], 'value'), [
-      ...position(864, 288),
+    node('life', 'Life', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(1680, 640),
       parameter('min', 'min', '0', false),
       parameter('max', 'max', '1000', false),
     ], undefined, 0, 1000),
     node('power', 'Power', 'constant', [], ports(['value'], 'value'), [
-      ...position(64, 416),
+      ...position(128, 768),
       parameter('value', 'value', '2.4'),
     ], undefined, undefined, undefined, '2.4'),
-    node('armor', 'Armor', 'state', stateInputs(true), ports(['value'], 'value'), [
-      ...position(192, 416),
+    node('armor', 'Armor', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(1712, 800),
       parameter('min', 'min', '0', false),
     ], undefined, 0),
     node('zero', 'Zero', 'constant', [], ports(['value'], 'value'), [
-      ...position(896, 416),
+      ...position(1712, 768),
       parameter('value', 'value', '0', false),
     ], undefined, undefined, undefined, '0'),
     node('false', 'False', 'constant', [], ports(['value'], 'value'), [
-      ...position(1024, 416),
+      ...position(1840, 768),
       parameter('value', 'value', 'false', false),
     ], undefined, undefined, undefined, 'false'),
-    operatorNode('multiply', 'Multiply', 'multiply', 192, 288),
-    operatorNode('subtract', 'Subtract', 'subtract', 320, 288),
-    operatorNode('negate', 'Negate', 'negate', 448, 288),
-    operatorNode('lte', 'Life <= Zero', 'lessOrEqual', 1024, 288),
+    operatorNode('multiply', 'Multiply', 'multiply', 256, 640),
+    operatorNode('subtract', 'Subtract', 'subtract', 384, 640),
+    operatorNode('negate', 'Negate', 'negate', 512, 640),
+    operatorNode('lte', 'Life <= Zero', 'lessOrEqual', 1840, 640),
     node('damage-register', 'Damage Register', 'register', [port('value', 'value'), port('trigger', 'trigger')], ports(['value'], 'value'), [
-      ...position(576, 288),
+      ...position(640, 640),
     ], 0),
     node('damage-effect', 'Damage Effect', 'effect', [port('value', 'value'), port('trigger', 'trigger')], ports(['effect'], 'effect'), [
-      ...position(736, 288),
+      ...position(656, 640),
       parameter('mode', 'mode', '+', false),
     ]),
     node('death-trigger', 'Death Trigger', 'trigger', ports(['value'], 'value'), ports(['trigger'], 'trigger'), [
-      ...position(1152, 288),
+      ...position(1968, 640),
       parameter('when', 'when', 'true', false),
     ], false, undefined, undefined, undefined, 'truth'),
     node('death-effect', 'Death Effect', 'effect', [port('value', 'value'), port('trigger', 'trigger')], ports(['effect'], 'effect'), [
-      ...position(1152, 416),
+      ...position(1968, 768),
       parameter('mode', 'mode', '=', false),
     ]),
-    node('alive', 'Alive', 'state', stateInputs(true), ports(['value'], 'value'), [
-      ...position(1280, 416),
+    node('alive', 'Alive', 'state', stateInputs(), ports(['value'], 'value'), [
+      ...position(2096, 768),
       parameter('type', 'type', 'boolean', false),
     ]),
   ],
   edges: [
+    { id: 'e-attacker-actor-scope-owner', source: 'attacker', target: 'actor-scope', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
+    { id: 'e-target-target-scope-owner', source: 'target', target: 'target-scope', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
     { id: 'e-manual-timeline', source: 'manual', target: 'skill-timeline', kind: 'trigger', sourceHandle: 'trigger', targetHandle: 'trigger' },
     { id: 'e-timeline-register-0', source: 'skill-timeline', target: 'damage-register', kind: 'trigger', sourceHandle: 'store', targetHandle: 'trigger' },
     { id: 'e-timeline-damage-0', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit0', targetHandle: 'trigger' },
     { id: 'e-timeline-damage-1', source: 'skill-timeline', target: 'damage-effect', kind: 'trigger', sourceHandle: 'hit1', targetHandle: 'trigger' },
-    { id: 'e-attacker-attack-owner', source: 'attacker', target: 'attack', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
-    { id: 'e-target-armor-owner', source: 'target', target: 'armor', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
-    { id: 'e-target-life-owner', source: 'target', target: 'life', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
-    { id: 'e-target-alive-owner', source: 'target', target: 'alive', kind: 'value', sourceHandle: 'value', targetHandle: 'owner' },
     { id: 'e-attack-mul', source: 'attack', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },
     { id: 'e-power-mul', source: 'power', target: 'multiply', kind: 'value', sourceHandle: 'value', targetHandle: 'b' },
     { id: 'e-mul-sub', source: 'multiply', target: 'subtract', kind: 'value', sourceHandle: 'value', targetHandle: 'a' },
