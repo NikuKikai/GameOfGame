@@ -1,0 +1,354 @@
+.shapeSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.capsuleNode,
+.operatorNode,
+.boxNode {
+  position: relative;
+  background: transparent;
+}
+
+.compactNode {
+  overflow: visible;
+}
+
+.capsuleNode {
+  width: 80px;
+  height: 48px;
+}
+
+.constantNode {
+  width: 48px;
+  height: 48px;
+}
+
+.operatorNode {
+  width: 48px;
+  height: 48px;
+}
+
+.boxNode {
+  width: 48px;
+  height: 48px;
+}
+
+.triggerNode,
+.sequenceNode {
+  width: 48px;
+}
+
+.timelineNode {
+  position: relative;
+  height: 48px;
+  overflow: visible;
+}
+
+.timelineResizeHandle {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 12px;
+  height: 48px;
+  cursor: ew-resize;
+}
+
+.timelinePreviewPort {
+  opacity: 0.45;
+}
+
+.stateShape {
+  fill: #5fc4ea;
+}
+
+.registerShape {
+  fill: #0a0d11;
+  stroke: #5fc4ea;
+  stroke-width: 2;
+}
+
+.registerText {
+  fill: #b8e7f7;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.stateSubText {
+  fill: #071016;
+  font-weight: 800;
+}
+
+.stateSubText {
+  font-size: 12px;
+}
+
+.constantShape {
+  fill: #121a22;
+  stroke: #5fc4ea;
+  stroke-width: 2;
+}
+
+.constantText {
+  fill: #d8eef7;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.operatorShape {
+  fill: #11171e;
+  stroke: #d8eef7;
+  stroke-width: 2;
+}
+
+.operatorText {
+  fill: #d8eef7;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.operatorText-symbol {
+  transform: translateY(-2px);
+}
+
+.operatorText-small {
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
+.triggerShape {
+  fill: #151b21;
+  stroke: #e8e2c8;
+  stroke-width: 2;
+}
+
+.interactiveTriggerShape {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-width: 2;
+}
+
+.truthTriggerShape {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-width: 2;
+}
+
+.truthTriggerIcon {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.timelineTriggerShape {
+  fill: none;
+  stroke: #e8e2c8;
+  stroke-width: 2;
+}
+
+.timelineRail,
+.timelineTick {
+  stroke: #e8e2c8;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.timelineRail {
+  opacity: 0.75;
+}
+
+.timelineTickText {
+  fill: #e8e2c8;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.effectShape {
+  fill: #151b21;
+  stroke: #f0a35c;
+  stroke-width: 2;
+}
+
+.sequenceShape {
+  fill: #151b21;
+  stroke: #b2d078;
+  stroke-width: 2;
+}
+
+.triggerText,
+.effectText,
+.sequenceText {
+  fill: #e6edf4;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.effectText-symbol {
+  transform: translateY(-2px);
+}
+
+.externalLabel {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  max-width: 120px;
+  color: #b8c2cc;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  pointer-events: none;
+  text-align: center;
+  text-shadow:
+    0 1px 3px #0a0d11,
+    0 0 4px #0a0d11,
+    0 0 1px #0a0d11;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.nodePort {
+  fill: #d8eef7;
+  stroke: #0a0d11;
+  stroke-width: 1.5;
+}
+
+.nodePort-value {
+  fill: #5fc4ea;
+  stroke: #5fc4ea;
+}
+
+.nodePort-trigger {
+  fill: #e8e2c8;
+  stroke: #e8e2c8;
+}
+
+.nodePort-effect {
+  fill: #f0a35c;
+  stroke: #f0a35c;
+}
+
+.nodePort-input {
+  fill: #0a0d11;
+}
+
+.nodePort-multi {
+  rx: 0;
+}
+
+.hiddenHandle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  transform: none !important;
+}
+.nodePort-pulse {
+  stroke: #c29aff;
+  fill: #c29aff;
+}
+.react-flow__handle.hiddenHandle {
+  width: 12px;
+  height: 12px;
+  margin: -3.5px;
+  opacity: 0;
+}
+.formal.selected {
+  filter: drop-shadow(0 0 5px #56cfff);
+}
+.formal.active {
+  filter: drop-shadow(0 0 6px #64f8bd);
+}
+.formal.dim {
+  opacity: 0.35;
+}
+.formal .compactNode {
+  position: relative;
+}
+.special {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 48px;
+  border: 2px solid #6c9fba;
+  border-radius: 10px;
+  background: #122432;
+  color: #cee4ef;
+  font: 700 21px system-ui;
+}
+.special.space {
+  color: #ffcf7f;
+  border-color: #cd9950;
+  background: #332819;
+  border-radius: 16px;
+}
+.special.timer,
+.special.signal {
+  width: 80px;
+  height: 80px;
+  border-radius: 25px;
+  border-color: #539d92;
+  background: #112d2a;
+  font-size: 12px;
+}
+.special .react-flow__handle {
+  width: 7px;
+  height: 7px;
+  border: 1px solid #101621;
+}
+
+.nodePort-index {
+  stroke: #56e4ad;
+  fill: #122e29;
+}
+.special.tap {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border-color: #56e4ad;
+  color: #78efc5;
+  background: #10362f;
+  font-size: 15px;
+}
+.special.sample {
+  width: 54px;
+  border-color: #c29aff;
+  color: #d8baff;
+  background: #302344;
+}
+.movingIndex {
+  offset-rotate: 0deg;
+  opacity: 0;
+  animation: travel 400ms linear forwards;
+  pointer-events: none;
+}
+.movingIndex circle {
+  stroke: #101722;
+  stroke-width: 2;
+}
+.movingIndex text {
+  fill: #08131c;
+  font: bold 15px system-ui;
+}
+@keyframes travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}

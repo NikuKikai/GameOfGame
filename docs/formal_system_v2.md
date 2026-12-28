@@ -1,5 +1,7 @@
 # Formal System V2
 
+> 历史版本。当前实现、接线语义与验证步骤见 [Formal System V3](formal_system_v3.md)。
+
 ## Objective
 
 The system is a visual formal language for dynamic game-like models. It should allow combat values, state transitions, timed processes, and trigger logic to coexist in one graph. Subgraphs are allowed as an organizational tool, but the base model must not require an explicit split between calculation graphs and process graphs.

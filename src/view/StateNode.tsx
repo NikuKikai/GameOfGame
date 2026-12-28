@@ -1,4 +1,4 @@
-import type { FormalNodeData } from '../../types';
+import type { FormalNodeData } from "./types";
 import {
   PortGlyph,
   centeredHandle,
@@ -6,20 +6,24 @@ import {
   nodeLayout,
   outputPortSide,
   positionPorts,
-} from './nodeViewUtils';
-import { Handle } from '@xyflow/react';
+} from "./nodeViewUtils";
+import { Handle } from "@xyflow/react";
 
-function displayValue(value: FormalNodeData['current']) {
+/** displayValue for the shared graph view. */
+
+function displayValue(value: FormalNodeData["current"]) {
   if (value === undefined) {
-    return '';
+    return "";
   }
 
-  if (value && typeof value === 'object') {
-    return 'Object';
+  if (value && typeof value === "object") {
+    return "Object";
   }
 
   return String(value);
 }
+
+/** StateNode for the shared graph view. */
 
 export function StateNode({ data }: { data: FormalNodeData }) {
   const layout = nodeLayout(data);
@@ -30,22 +34,50 @@ export function StateNode({ data }: { data: FormalNodeData }) {
 
   return (
     <div className="compactNode capsuleNode stateNode" title={data.label}>
-      <svg aria-hidden="true" className="shapeSvg" viewBox={`0 0 ${layout.width} ${layout.height}`}>
-        <rect className="stateShape" height={layout.height} rx={layout.height / 2} width={layout.width} />
-        <text className="stateSubText" dominantBaseline="central" textAnchor="middle" x={centerX} y={centerY}>
+      <svg
+        aria-hidden="true"
+        className="shapeSvg"
+        viewBox={`0 0 ${layout.width} ${layout.height}`}
+      >
+        <rect
+          className="stateShape"
+          height={layout.height}
+          rx={layout.height / 2}
+          width={layout.width}
+        />
+        <text
+          className="stateSubText"
+          dominantBaseline="central"
+          textAnchor="middle"
+          x={centerX}
+          y={centerY}
+        >
           {displayValue(data.current)}
         </text>
         {inputPorts.map((entry) => (
-          <PortGlyph direction="input" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
+          <PortGlyph
+            direction="input"
+            key={entry.port.id}
+            port={entry.port}
+            x={entry.x}
+            y={entry.y}
+          />
         ))}
         {outputPorts.map((entry) => (
-          <PortGlyph direction="output" key={entry.port.id} port={entry.port} x={entry.x} y={entry.y} />
+          <PortGlyph
+            direction="output"
+            key={entry.port.id}
+            port={entry.port}
+            x={entry.x}
+            y={entry.y}
+          />
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>
       {inputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
+          title={entry.port.id}
           id={entry.port.id}
           key={entry.port.id}
           position={entry.handlePosition}
@@ -56,6 +88,7 @@ export function StateNode({ data }: { data: FormalNodeData }) {
       {outputPorts.map((entry) => (
         <Handle
           className="hiddenHandle"
+          title={entry.port.id}
           id={entry.port.id}
           key={entry.port.id}
           position={entry.handlePosition}

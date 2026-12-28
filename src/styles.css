@@ -1,738 +1,215 @@
-:root {
-  color-scheme: dark;
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-  background: #0a0d11;
-  color: #d7dde4;
-}
-
 * {
   box-sizing: border-box;
 }
-
-html,
-body,
-#root {
+body {
   margin: 0;
-  min-height: 100vh;
-  background: #0a0d11;
+  background: #0c1119;
+  color: #e3edf6;
+  font:
+    13px system-ui,
+    sans-serif;
+  color-scheme: dark;
 }
-
-body,
-button,
-input {
-  font: 13px/1.35 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+main {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) 260px;
+  grid-template-rows: 56px minmax(0, 1fr);
+  height: 100dvh;
 }
-
-.appShell {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 48px;
-  padding: 8px 10px;
-  border-bottom: 1px solid #1d252e;
-  background: #0f141a;
-}
-
-.topbarTitle {
-  color: #c7d0d9;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.topbarGroup {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tabGroup {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-}
-
-.tabButton {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid #2a333d;
-  background: #111821;
-  color: #c7d0d9;
-  cursor: pointer;
-}
-
-.tabButton.active {
-  border-color: #5fc4ea;
-  background: #16212b;
-  color: #e6f3f8;
-}
-
-.tickReadout {
-  min-width: 72px;
-  padding: 6px 8px;
-  border: 1px solid #2a333d;
-  background: #111821;
-  color: #c7d0d9;
-  font-size: 12px;
-  text-align: center;
-}
-
-.iconButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid #2a333d;
-  background: #111821;
-  color: #d7dde4;
-  cursor: pointer;
-}
-
-.iconButton:hover,
-.navItem:hover {
-  border-color: #465565;
-}
-
-.workspace {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.sidebar,
-.inspector {
-  display: flex;
-  flex-direction: column;
-  width: 248px;
-  min-width: 248px;
-  gap: 10px;
-  padding: 10px;
-  border-right: 1px solid #1d252e;
-  background: #0d1218;
+header,
+aside {
+  background: #121a25;
+  padding: 14px;
+  border: 1px solid #253244;
   overflow: auto;
 }
-
-.inspector {
-  width: 280px;
-  min-width: 280px;
-  border-right: none;
-  border-left: 1px solid #1d252e;
-}
-
-.graphPanel {
-  flex: 1;
-  min-width: 0;
-  background: #0a0d11;
-}
-
-.panel {
+header {
+  grid-column: 1/-1;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid #202933;
-  background: #10161d;
-}
-
-.panelHeader {
-  color: #8f9aa6;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.navList,
-.legendList,
-.detailList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.navItem,
-.legendRow,
-.detailRow {
-  display: flex;
+  gap: 7px;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 5px 7px;
-  border: 1px solid #202933;
-  background: #0e141b;
-  color: #d7dde4;
+  white-space: nowrap;
 }
-
-.navItem {
-  width: 100%;
+header strong {
+  font-size: 16px;
+  margin-right: 12px;
+}
+em,
+b {
+  color: #6de1c5;
+  font-style: normal;
+}
+.grow {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffcc8d;
+}
+button,
+input,
+.file {
+  background: #1b2736;
+  color: inherit;
+  border: 1px solid #33455b;
+  border-radius: 6px;
+  padding: 7px;
+  font: inherit;
   cursor: pointer;
+  max-width: 100%;
+}
+button:hover,
+.file:hover {
+  border-color: #7dcadb;
+}
+button[aria-pressed="true"],
+.action {
+  background: #153c3b;
+  border-color: #459b8c;
+  color: #8df7d8;
+}
+.row,
+.line {
+  display: block;
   text-align: left;
-}
-
-.navItem.active {
-  border-color: #526576;
-  background: #17222d;
-}
-
-.detailRow {
-  align-items: flex-start;
-  color: #aeb8c3;
-  word-break: break-word;
-}
-
-.inspectorField {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 5px 7px;
-  border: 1px solid #202933;
-  background: #0e141b;
-  color: #aeb8c3;
-}
-
-.inspectorField span {
-  width: 42px;
-  min-width: 42px;
-  color: #8f9aa6;
-}
-
-.inspectorInput {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid #2a333d;
-  background: #0b1016;
-  color: #d7dde4;
-}
-
-.legendDot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  color: #071016;
-  font-size: 9px;
-  font-weight: 800;
-}
-
-.react-flow {
-  background: #0a0d11;
-}
-
-.react-flow__node,
-.react-flow__node-formalNode {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #d7dde4;
-  box-shadow: none;
-}
-
-.react-flow__node-formalNode.selected {
-  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.35));
-}
-
-.react-flow__node-formalNode.selected:has(.scopeNode) {
-  filter: none;
-}
-
-.react-flow__node-formalNode:has(.scopeNode),
-.react-flow__node-formalNode.selected:has(.scopeNode) {
-  z-index: 0 !important;
-}
-
-.react-flow__node-formalNode.selected .scopeNode {
-  border-color: #d8eef7;
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.85), 0 0 12px rgba(255, 255, 255, 0.3);
-}
-
-.react-flow__node-formalNode.selected .scopeNodeLabel {
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.85), 0 0 12px rgba(255, 255, 255, 0.3);
-}
-
-.react-flow__attribution {
-  display: none;
-}
-
-.react-flow__controls {
-  border: 1px solid #202933;
-  box-shadow: none;
-}
-
-.react-flow__controls-button {
-  border-bottom: 1px solid #202933;
-  background: #10161d;
-  color: #d7dde4;
-}
-
-.semanticEdge {
-  stroke-width: 2;
-}
-
-.semanticEdge.edge-value {
-  stroke: #5fc4ea;
-}
-
-.semanticEdge.edge-trigger {
-  stroke: #e8e2c8;
-  stroke-dasharray: 5 4;
-}
-
-.semanticEdge.edge-effect {
-  stroke: #f0a35c;
-  stroke-width: 2.4;
-}
-
-.edgeMark {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  color: #071016;
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 13px;
-  pointer-events: none;
-}
-
-.edgeMark.edge-value,
-.legendDot.edge-value {
-  background: #5fc4ea;
-}
-
-.edgeMark.edge-trigger,
-.legendDot.edge-trigger {
-  background: #e8e2c8;
-}
-
-.edgeMark.edge-effect,
-.legendDot.edge-effect {
-  background: #f0a35c;
-}
-
-.shapeSvg {
-  display: block;
   width: 100%;
-  height: 100%;
-  overflow: visible;
+  margin: 4px 0;
 }
-
-.capsuleNode,
-.operatorNode,
-.boxNode {
-  position: relative;
-  background: transparent;
-}
-
-.compactNode {
-  overflow: visible;
-}
-
-.scopeNode {
-  position: relative;
-  border: 2px dashed #35576a;
-  border-radius: 18px;
-  background: rgba(12, 24, 32, 0.18);
-  pointer-events: none;
-}
-
-.scopeNodeLabel {
-  position: absolute;
-  left: 16px;
-  top: -16px;
-  padding: 3px 10px;
-  border: 1px solid #35576a;
-  border-radius: 8px;
-  background: #122733;
-  color: #6fbfdc;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-
-.scopeNodeLabel.unbound {
-  border-color: #7a2d35;
-  background: #3a1118;
-  color: #ff9aa6;
-}
-
-.scopeResizeHandle {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 18px;
-  height: 18px;
-  cursor: nwse-resize;
-  pointer-events: auto;
-}
-
-.capsuleNode {
-  width: 80px;
-  height: 48px;
-}
-
-.constantNode {
-  width: 48px;
-  height: 48px;
-}
-
-.operatorNode {
-  width: 48px;
-  height: 48px;
-}
-
-.boxNode {
-  width: 48px;
-  height: 48px;
-}
-
-.triggerNode,
-.sequenceNode {
-  width: 48px;
-}
-
-.timelineNode {
-  position: relative;
-  height: 48px;
-  overflow: visible;
-}
-
-.timelineResizeHandle {
-  position: absolute;
-  top: 0;
-  right: -6px;
-  width: 12px;
-  height: 48px;
-  cursor: ew-resize;
-}
-
-.timelinePreviewPort {
-  opacity: 0.45;
-}
-
-.stateShape {
-  fill: #5fc4ea;
-}
-
-.registerShape {
-  fill: #0a0d11;
-  stroke: #5fc4ea;
-  stroke-width: 2;
-}
-
-.registerText {
-  fill: #b8e7f7;
+.row span,
+.line {
   font-size: 11px;
-  font-weight: 700;
+  color: #a7bdcf;
 }
-
-.stateSubText {
-  fill: #071016;
-  font-weight: 800;
-}
-
-.stateSubText {
-  font-size: 12px;
-}
-
-.constantShape {
-  fill: #121a22;
-  stroke: #5fc4ea;
-  stroke-width: 2;
-}
-
-.constantText {
-  fill: #d8eef7;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.operatorShape {
-  fill: #11171e;
-  stroke: #d8eef7;
-  stroke-width: 2;
-}
-
-.operatorText {
-  fill: #d8eef7;
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 25px;
-  font-weight: 800;
-}
-
-.operatorText-symbol {
-  transform: translateY(-2px);
-}
-
-.operatorText-small {
-  font-size: 12px;
-  letter-spacing: 0.2px;
-}
-
-.triggerShape {
-  fill: #151b21;
-  stroke: #e8e2c8;
-  stroke-width: 2;
-}
-
-.interactiveTriggerShape {
-  fill: none;
-  stroke: #e8e2c8;
-  stroke-width: 2;
-}
-
-.truthTriggerShape {
-  fill: none;
-  stroke: #e8e2c8;
-  stroke-width: 2;
-}
-
-.truthTriggerIcon {
-  fill: none;
-  stroke: #e8e2c8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 3;
-}
-
-.timelineTriggerShape {
-  fill: none;
-  stroke: #e8e2c8;
-  stroke-width: 2;
-}
-
-.timelineRail,
-.timelineTick {
-  stroke: #e8e2c8;
-  stroke-linecap: round;
-  stroke-width: 1.5;
-}
-
-.timelineRail {
-  opacity: 0.75;
-}
-
-.timelineTickText {
-  fill: #e8e2c8;
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.effectShape {
-  fill: #151b21;
-  stroke: #f0a35c;
-  stroke-width: 2;
-}
-
-.sequenceShape {
-  fill: #151b21;
-  stroke: #b2d078;
-  stroke-width: 2;
-}
-
-.triggerText,
-.effectText,
-.sequenceText {
-  fill: #e6edf4;
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.effectText-symbol {
-  transform: translateY(-2px);
-}
-
-.externalLabel {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 4px);
-  max-width: 120px;
-  color: #b8c2cc;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-  pointer-events: none;
-  text-align: center;
-  text-shadow: 0 1px 3px #0a0d11, 0 0 4px #0a0d11, 0 0 1px #0a0d11;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.nodePort {
-  fill: #d8eef7;
-  stroke: #0a0d11;
-  stroke-width: 1.5;
-}
-
-.nodePort-value {
-  fill: #5fc4ea;
-  stroke: #5fc4ea;
-}
-
-.nodePort-trigger {
-  fill: #e8e2c8;
-  stroke: #e8e2c8;
-}
-
-.nodePort-effect {
-  fill: #f0a35c;
-  stroke: #f0a35c;
-}
-
-.nodePort-input {
-  fill: #0a0d11;
-}
-
-.nodePort-multi {
-  rx: 0;
-}
-
-.hiddenHandle {
-  position: absolute;
-  width: 5px;
-  height: 5px;
+.line {
   border: none;
-  border-radius: 50%;
   background: transparent;
-  opacity: 0;
-  transform: none !important;
 }
-
-.nodeParams {
+h3 {
+  color: #91acc4;
+  letter-spacing: 0.09em;
+  font-size: 12px;
+  margin: 20px 0 9px;
+}
+h3:first-child {
+  margin-top: 2px;
+}
+.palette {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: 12px;
+}
+p {
+  color: #92a8bf;
+  font-size: 12px;
+  line-height: 1.6;
+}
+aside label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 0;
+}
+aside label input {
+  width: 96px;
+}
+aside button {
+  margin: 2px;
+}
+section {
+  position: relative;
+  min-height: 0;
+}
+footer {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  right: 12px;
+  top: 12px;
+  background: #182332de;
+  color: #91acc4;
+  padding: 8px;
+  border-radius: 8px;
+  pointer-events: none;
 }
-
-.nodeParam {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 16px;
-  color: #9da8b4;
-  font-size: 10px;
+.card {
+  width: 158px;
+  border: 1px solid #455770;
+  border-radius: 10px;
+  background: #182332;
+  box-shadow: 0 6px 16px #0003;
+  padding: 9px 0;
 }
-
-.nodeParam span:first-child {
-  width: 34px;
-  min-width: 34px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nodeInput,
-.nodeValue {
-  flex: 1;
-  min-width: 0;
-  height: 16px;
-  padding: 0 5px;
-  border: 1px solid #29333d;
-  background: #0b1016;
-  color: #d7dde4;
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.nodeValue {
+.card small,
+.card strong,
+.card b {
   display: block;
+  padding: 0 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.modeMenu {
-  position: fixed;
-  z-index: 20;
+.card small {
+  color: #99b0c8;
+  font-size: 10px;
+}
+.card strong {
+  margin: 3px 0;
+}
+.pins {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid #384653;
-  background: #0f141a;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  justify-content: space-between;
+  color: #a9becf;
+  font-size: 11px;
 }
-
-.modeMenuItem {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #2a333d;
-  background: #151c24;
-  color: #d7dde4;
-  cursor: pointer;
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
-  font-size: 17px;
-  font-weight: 800;
+.pin {
+  position: relative;
+  padding: 0 11px;
+  line-height: 19px;
+  max-width: 78px;
+  overflow-wrap: anywhere;
 }
-
-.modeMenuItem:hover {
-  border-color: #526576;
-  background: #1b2631;
+.pins > div + div {
+  text-align: right;
 }
-
-.timelineList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 1px solid #101621;
 }
-
-.timelineEditorRow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 4px;
-  border: 1px solid #202933;
-  background: #0e141b;
+.card.selected {
+  outline: 2px solid #70bff7;
 }
-
-.timelineIndex {
-  width: 18px;
-  min-width: 18px;
-  color: #8f9aa6;
-  text-align: center;
+.card.active {
+  border-color: #6de1c5;
+  box-shadow: 0 0 16px #5beac64a;
 }
-
-.timelineInput,
-.timelineTickInput {
-  min-width: 0;
-  height: 22px;
-  padding: 0 5px;
-  border: 1px solid #2a333d;
-  background: #0b1016;
-  color: #d7dde4;
+.dim {
+  opacity: 0.4;
 }
-
-.timelineInput {
-  flex: 1;
+.ring,
+.ring span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: auto;
+  width: 52px;
+  height: 52px;
 }
-
-.timelineTickInput {
-  width: 58px;
+.ring span {
+  width: 44px;
+  height: 44px;
+  background: #182332;
+}
+.react-flow__controls button {
+  color: #243041;
+  background: #dae6ef;
+}
+@media (max-width: 950px) {
+  main {
+    grid-template-columns: 145px minmax(0, 1fr) 210px;
+  }
+  .grow {
+    display: none;
+  }
+  aside {
+    padding: 8px;
+  }
 }
