@@ -116,6 +116,16 @@ export class Engine {
   layer(id: number) {
     return this.g.layers.find((l) => l.name === this.unit(id).layer)!;
   }
+  /** Expose only inputs with an enabled outgoing route in the actor's template. */
+  inputs(actor: number) {
+    const { off } = this.layer(actor);
+    const active = new Set(
+      this.g.wires
+        .filter((w) => w.out === "执行" && !off.includes(w.id))
+        .map((w) => w.a),
+    );
+    return this.g.blocks.filter((b) => b.k === "input" && active.has(b.id));
+  }
   /** Read parameter overrides without mutating the graph. */
   param(b: Block, id: number) {
     return this.layer(id).values[b.id] ?? b.n;

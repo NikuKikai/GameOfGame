@@ -1,4 +1,5 @@
-import { Handle, Position, useStore } from "@xyflow/react";
+import { Handle } from "./Socket";
+import { Position, useStore } from "@xyflow/react";
 import { useState } from "react";
 
 import type { FormalNodeData } from "./types";

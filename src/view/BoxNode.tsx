@@ -1,4 +1,4 @@
-import { Handle } from "@xyflow/react";
+import { Handle } from "./Socket";
 import type { FormalNodeData } from "./types";
 import {
   PortGlyph,

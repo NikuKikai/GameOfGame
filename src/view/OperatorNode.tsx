@@ -1,4 +1,5 @@
-import { Handle, Position } from "@xyflow/react";
+import { Handle } from "./Socket";
+import { Position } from "@xyflow/react";
 import type { FormalNodeData, OperatorType } from "./types";
 import {
   PortGlyph,

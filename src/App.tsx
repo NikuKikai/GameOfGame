@@ -7,10 +7,28 @@ import {
   useContext,
   useRef,
 } from "react";
+import { Handle, Preview } from "./view/Socket";
+import {
+  FiLayers,
+  FiGrid,
+  FiBox,
+  FiPlus,
+  FiCopy,
+  FiTrash2,
+  FiPlay,
+  FiPause,
+  FiRotateCcw,
+  FiActivity,
+  FiSliders,
+  FiChevronRight,
+  FiDownload,
+  FiUpload,
+  FiCpu,
+} from "react-icons/fi";
 import { ConstantNode } from "./view/ConstantNode";
 import { OperatorNode } from "./view/OperatorNode";
 import { StateNode } from "./view/StateNode";
-import { RegisterNode } from "./view/RegisterNode";
+import { route, separate } from "./view/route";
 import { TimelineTriggerNode } from "./view/TimelineTriggerNode";
 import { BoxNode } from "./view/BoxNode";
 import type { FormalNodeData, OperatorType } from "./view/types";
@@ -19,12 +37,8 @@ const Resize = createContext<FormalNodeData["resize"]>(() => {});
 import {
   ReactFlow,
   BaseEdge,
-  getBezierPath,
   type EdgeProps,
-  MarkerType,
   Background,
-  Controls,
-  Handle,
   Position,
   useReactFlow,
   useUpdateNodeInternals,
@@ -50,7 +64,10 @@ import { Engine, type Passage } from "./runtime";
 type Dot = Passage & { start: number };
 /** Animate only traversed edges. The simulation clock never waits for SVG playback. */
 function RoutedEdge(props: EdgeProps) {
-  const [path, x, y] = getBezierPath(props);
+  const { path, x, y, arrow, stem } = route(
+    props,
+    props.data?.lanes as Parameters<typeof route>[1],
+  );
   const dots = (props.data?.dots ?? []) as Dot[];
   return (
     <>
@@ -62,8 +79,21 @@ function RoutedEdge(props: EdgeProps) {
         label={props.label}
         labelStyle={props.labelStyle}
         labelBgStyle={props.labelBgStyle}
-        markerEnd={props.markerEnd}
+
         style={props.style}
+      />
+      <path
+        d={stem}
+        stroke={props.style?.stroke}
+        strokeWidth={props.style?.strokeWidth}
+        opacity={props.style?.opacity}
+        pointerEvents="none"
+      />
+      <path
+        d={arrow}
+        fill={props.style?.stroke}
+        opacity={props.style?.opacity}
+        pointerEvents="none"
       />
       {dots.map((d) => (
         <MovingIndex key={d.start + ":" + d.event} dot={d} path={path} />
@@ -109,10 +139,19 @@ type View = Node<{
 }>;
 /** Render a scalar socket, event pin or timer ring without owning simulation state. */
 function Card({ data, selected, id }: NodeProps<View>) {
-  const { b, value, progress, inputs, outputs, active, dim, folded } = data;
+  const { value, inputs, outputs } = data;
   const update = useUpdateNodeInternals();
   const signature = JSON.stringify([inputs, outputs, value.length > 0]);
   useEffect(() => update(id), [id, signature, update]);
+  return <NodeShape data={data} selected={selected} id={id} />;
+}
+/** Share the exact canvas shapes with the library. */
+function NodeShape({
+  data,
+  selected,
+  id,
+}: Pick<NodeProps<View>, "data" | "selected" | "id">) {
+  const { b, value, progress, inputs, outputs, active, dim, folded } = data;
   const resize = useContext(Resize);
   const operatorType: OperatorType | undefined = (
     {
@@ -130,13 +169,48 @@ function Card({ data, selected, id }: NodeProps<View>) {
           constant: ConstantNode,
           state: StateNode,
           reference: StateNode,
-          register: RegisterNode,
+
           input: BoxNode,
           effect: BoxNode,
           timeline: TimelineTriggerNode,
           gate: BoxNode,
         } as Partial<Record<Kind, typeof BoxNode>>
       )[b.k];
+  if (!folded && ["sample", "tap", "register"].includes(b.k)) {
+    return (
+      <div
+        className={[
+          "formal",
+          "joint",
+          b.k,
+          selected ? "selected" : "",
+          active ? "active" : "",
+          dim ? "dim" : "",
+        ].join(" ")}
+        title={b.label}
+      >
+        {[inputs, outputs].map((names, i) =>
+          names.map((name, j) => (
+            <Handle
+              key={i + name}
+              type={i ? "source" : "target"}
+              position={i ? Position.Right : Position.Left}
+              id={name}
+              title={name}
+              style={{
+                top: names.length === 1 ? "50%" : j === 0 ? "25%" : "75%",
+                backgroundColor: i
+                  ? colors[mode(name)]
+                  : name === "值"
+                    ? colors.value
+                    : colors.trigger,
+              }}
+            />
+          )),
+        )}
+      </div>
+    );
+  }
   if (!folded && Shape) {
     const frames = value.replace(/f$/, "").split(" · ");
     const data: FormalNodeData = {
@@ -206,8 +280,6 @@ function Card({ data, selected, id }: NodeProps<View>) {
   if (!folded) {
     const symbol = (
       {
-        sample: "◇",
-        tap: "ID",
         space: "◎",
         target: "→",
         source: "↩",
@@ -335,6 +407,85 @@ function Card({ data, selected, id }: NodeProps<View>) {
     </div>
   );
 }
+const groups: [string, Kind[]][] = [
+  ["输入与时序", ["input", "timeline", "timer", "gate"]],
+  ["状态与索引", ["state", "reference", "register", "tap", "signal"]],
+  ["数值运算", ["constant", "add", "sub", "mul", "div", "le"]],
+  ["空间与作用", ["space", "sample", "effect"]],
+  ["流程控制", ["split", "join", "source", "target"]],
+];
+const fields: Partial<Record<Kind, string>> = {
+  state: "初始值",
+  constant: "数值",
+  space: "范围",
+  timeline: "主触发帧",
+  timer: "持续帧数",
+  effect: "运算方式",
+};
+/** Draw static examples with the same glyphs and port positions as real nodes. */
+const Thumbnail = memo(function Thumbnail({ kind }: { kind: Kind }) {
+  const [inputs, outputs] = ports(kind);
+  const value =
+    (
+      {
+        timeline: "6f",
+        timer: "60f",
+        state: "100",
+        reference: "100",
+        constant: "1",
+        register: "R",
+        effect: "−",
+      } as Partial<Record<Kind, string>>
+    )[kind] ?? "";
+  return (
+    <span className="thumbnail" aria-hidden="true">
+      <NodeShape
+        id={kind}
+        selected={false}
+        data={{
+          b: { k: kind, id: kind, label: titles[kind], x: 0, y: 0, n: 1 },
+          inputs,
+          outputs,
+          value,
+          active: false,
+          dim: false,
+          folded: false,
+          progress: 0.68,
+        }}
+      />
+    </span>
+  );
+});
+/** Edit the numeric parameter using meaningful names for effect operations. */
+function Parameter({
+  kind,
+  value,
+  placeholder,
+  change,
+}: {
+  kind: Kind;
+  value: number | "";
+  placeholder?: number;
+  change: (v: string) => void;
+}) {
+  return kind === "effect" ? (
+    <select value={value} onChange={(ev) => change(ev.target.value)}>
+      {placeholder !== undefined && <option value="">使用默认</option>}
+      {["扣除", "赋值", "增加", "乘以"].map((name, i) => (
+        <option key={name} value={i - 1}>
+          {name}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <input
+      type="number"
+      value={value}
+      placeholder={String(placeholder ?? "")}
+      onChange={(ev) => change(ev.target.value)}
+    />
+  );
+}
 const nodeTypes = {
   card: memo(
     Card,
@@ -372,6 +523,7 @@ function Canvas({ nodes = [], onNodesChange, ...props }: ReactFlowProps<View>) {
     <ReactFlow<View>
       {...props}
       nodes={visible}
+      edges={separate(props.edges ?? [], visible)}
       snapGrid={grid}
       zoomOnDoubleClick={false}
       onNodesChange={(changes) => {
@@ -429,16 +581,14 @@ export default function App() {
   const [e, set] = useState(() => new Engine(load())),
     g = e.g;
   const [unit, U] = useState(g.units[0].id),
-    [senders, setSenders] = useState<number[]>([]),
     [layer, L] = useState(""),
     [sel, S] = useState(""),
     [multi, M] = useState<string[]>([]);
   const [playing, P] = useState(false),
     [, refresh] = useState(0),
-    [msg, note] = useState("右侧多选信号来源 · 范围攻击后推进 6 帧");
+    [msg, note] = useState("");
   const [zoom, Z] = useState(1),
-    [fold, F] = useState<string[]>([]),
-    [event, E] = useState(0);
+    [fold, F] = useState<string[]>([]);
   const flow = useReactFlow();
   const panel = useRef<HTMLElement>(null);
   /** Fit explicit layout bounds even before React Flow measures custom nodes. */
@@ -505,13 +655,11 @@ export default function App() {
   });
   if (animation.current.engine !== e)
     animation.current = { engine: e, dots: [] };
-  /** Emit one independent event for each checked actor in this frame. */
+  const inputsForUnit = e.inputs(unit);
+  /** Use the same template filter for on-canvas actions and the input panel. */
   function fire(id: string) {
-    run(() => {
-      for (const actor of senders.length ? senders : [unit]) e.fire(id, actor);
-    });
+    if (inputsForUnit.some((a) => a.id === id)) run(() => e.fire(id, unit));
   }
-  const trace = e.log.find((x) => x.c.id === event)?.c;
   /** Run one command with bounded failures and update the projection. */
   function run(fn: () => void) {
     try {
@@ -546,7 +694,6 @@ export default function App() {
       if (!layout) {
         P(false);
         set(new Engine(d));
-        E(0);
       } else {
         e.g = d;
       }
@@ -564,7 +711,7 @@ export default function App() {
     F([]);
     L("");
     U(d.units[0].id);
-    setSenders([]);
+
     requestAnimationFrame(() => fitLayout(d.blocks));
   }
   /** Stop the interval whenever playback or the model changes. */
@@ -598,7 +745,7 @@ export default function App() {
         id: x.id,
         type: "routed",
         data: { dots: animation.current.dots.filter((d) => d.wire === x.id) },
-        markerEnd: { type: MarkerType.ArrowClosed, color },
+
         source: byId(x.a),
         target: byId(x.b),
         sourceHandle: byId(x.a) === x.a ? x.out : x.id,
@@ -610,16 +757,7 @@ export default function App() {
           strokeDasharray: mode(x.out) === "trigger" ? "6 4" : undefined,
         },
         label:
-          x.id === sel
-            ? x.out + " → " + x.port
-            : x.out === "修改"
-              ? (
-                  { "-1": "−", "0": "=", "1": "+", "2": "×" } as Record<
-                    string,
-                    string
-                  >
-                )[String(l?.values[x.a] ?? e.block(x.a).n)]
-              : undefined,
+          x.id === sel && x.out !== "修改" ? x.out + " → " + x.port : undefined,
         labelStyle: { fill: "#fff" },
         labelBgStyle: { fill: "#293d50" },
       };
@@ -637,7 +775,7 @@ export default function App() {
       : ports(x.k, x.beats);
     const n = l ? (l.values[x.id] ?? x.n) : e.param(x, unit),
       left = e.remaining(x.id, unit);
-    const latest = trace ?? e.log.find((t) => t.c.source === unit)?.c;
+
     const value = folded
       ? ""
       : x.k === "timer"
@@ -648,19 +786,17 @@ export default function App() {
             ? String(n)
             : x.k === "timeline"
               ? [n, ...(x.beats ?? [])].join(" · ") + "f"
-              : x.k === "register"
-                ? String(e.snapshot(x.id, latest) ?? "—")
-                : x.k === "space"
-                  ? "r " + n
-                  : x.k === "effect"
-                    ? n === 0
-                      ? "="
-                      : n === 2
-                        ? "×"
-                        : n < 0
-                          ? "−"
-                          : "+"
-                    : "";
+              : x.k === "space"
+                ? "r " + n
+                : x.k === "effect"
+                  ? n === 0
+                    ? "="
+                    : n === 2
+                      ? "×"
+                      : n < 0
+                        ? "−"
+                        : "+"
+                  : "";
     const related = g.wires.filter((a) => byId(a.a) === id || byId(a.b) === id);
     nodes.push({
       id,
@@ -674,17 +810,14 @@ export default function App() {
         inputs,
         outputs,
         folded,
-        active: e.log.some(
-          (t) =>
-            t.node === x.id && (trace ? t.c === trace : t.frame === e.frame),
-        ),
+        active: e.log.some((t) => t.node === x.id && t.frame === e.frame),
         dim: related.length > 0 && related.every((a) => hidden(a.id)),
       },
     });
   }
   /** Create a fresh or cloned layer and keep new routes local. */
   function newLayer() {
-    const name = prompt("新图层名")?.trim();
+    const name = prompt("新模板名称")?.trim();
     if (!name || g.layers.some((a) => a.name === name)) return;
     edit((d) =>
       d.layers.push(
@@ -744,10 +877,14 @@ export default function App() {
     <main>
       <header>
         <strong>
-          Game of Game <em>V3</em>
+          <FiLayers /> Game of Game
         </strong>
-        <button onClick={() => download(g)}>导出</button>
+        <button onClick={() => download(g)}>
+          <FiDownload />
+          导出
+        </button>
         <label className="file">
+          <FiUpload />
           导入
           <input
             hidden
@@ -766,69 +903,128 @@ export default function App() {
         <button onClick={() => confirm("替换当前图？") && replace(demo())}>
           示例
         </button>
-        <span className="grow">{msg}</span>
+        <div className="snapGroup">
+          <button
+            aria-pressed={snap}
+            onClick={() => setSnap(!snap)}
+            title="网格吸附"
+          >
+            <FiGrid />
+            吸附
+          </button>
+        </div>
+        <span className="grow" />
+        {msg && (
+          <div className="error" role="alert" onClick={() => note("")}>
+            {msg}
+          </div>
+        )}
         <b>{e.frame} f</b>
-        <button aria-pressed={snap} onClick={() => setSnap(!snap)}>
-          吸附
+
+        <button
+          title="重置模拟"
+          aria-label="重置模拟"
+          onClick={() => edit(() => {})}
+        >
+          <FiRotateCcw />
         </button>
-        <button onClick={() => edit(() => {})}>重置</button>
         {[1, 6, 60].map((i) => (
           <button key={i} onClick={() => run(() => e.step(i))}>
             +{i}
           </button>
         ))}
-        <button aria-pressed={playing} onClick={() => P(!playing)}>
-          ▶ / ■ 30 fps
+        <button
+          aria-label={playing ? "暂停" : "播放"}
+          aria-pressed={playing}
+          onClick={() => P(!playing)}
+        >
+          {playing ? <FiPause /> : <FiPlay />} 30 fps
         </button>
       </header>
-      <aside>
-        <h3>角色图层</h3>
-        {["", ...g.layers.map((a) => a.name)].map((a) => (
-          <button
-            className="row"
-            key={a}
-            aria-pressed={layer === a}
-            onClick={() => {
-              L(a);
-              const m = g.units.find((x) => x.layer === a);
-              if (m) U(m.id);
-              E(0);
-            }}
-          >
-            {a || "全局结构"}
-          </button>
-        ))}
-        <button onClick={newLayer}>＋ {l ? "复制图层" : "空白图层"}</button>
-        <h3>添加节点</h3>
-        <div className="palette">
-          {(Object.keys(titles) as Kind[]).map((k) => (
-            <button key={k} onClick={() => add(k)}>
-              {titles[k]}
+      <aside className="library">
+        <div className="panel">
+          <h3>
+            <FiLayers />
+            模板库
+            <button
+              className="tool"
+              onClick={newLayer}
+              title={l ? "复制模板" : "新建模板"}
+              aria-label={l ? "复制模板" : "新建模板"}
+            >
+              {l ? <FiCopy /> : <FiPlus />}
             </button>
-          ))}
+          </h3>
+          <div className="list">
+            {["", ...g.layers.map((a) => a.name)].map((a) => (
+              <button
+                className="row"
+                key={a}
+                aria-pressed={layer === a}
+                onClick={() => {
+                  L(a);
+                  const m = g.units.find((x) => x.layer === a);
+                  if (m) U(m.id);
+                }}
+              >
+                {a ? <FiBox /> : <FiGrid />}
+                {a || "全局结构"}
+              </button>
+            ))}
+          </div>
         </div>
-        <h3>连线</h3>
-        {Object.entries(colors).map(([k, c]) => (
-          <p key={k} style={{ color: c }}>
-            ━　
-            {
-              (
-                {
-                  value: "数值",
-                  index: "角色索引",
-                  trigger: "信号",
-                  pulse: "携值信号",
-                  effect: "作用量",
-                } as Record<string, string>
-              )[k]
-            }
-          </p>
-        ))}
-        <p>双击连线切换图层启用状态。Shift 框选后可折叠。</p>
+        <div className="panel">
+          <h3>
+            <FiGrid />
+            节点库
+          </h3>
+          <div className="catalog">
+            <Preview.Provider value={true}>
+              {groups.map(([name, kinds], i) => (
+                <details key={name} open={i < 4}>
+                  <summary>
+                    <FiChevronRight />
+                    {name}
+                  </summary>
+                  <div className="palette">
+                    {kinds.map((k) => (
+                      <button
+                        key={k}
+                        onClick={() => add(k)}
+                        title={"添加" + titles[k]}
+                      >
+                        <Thumbnail kind={k} />
+                        {titles[k]}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </Preview.Provider>
+            <details>
+              <summary>
+                <FiChevronRight />
+                连线图例
+              </summary>
+              {Object.entries(colors).map(([k, c], i) => (
+                <div className="legend" key={k}>
+                  <i
+                    style={{
+                      borderColor: c,
+                      borderStyle: k === "trigger" ? "dashed" : "solid",
+                    }}
+                  />
+                  {["角色索引", "数值", "信号", "作用量", "携值信号"][i]}
+                </div>
+              ))}
+            </details>
+          </div>
+        </div>
       </aside>
       <section ref={panel}>
         <Resize.Provider value={resizeTimeline}>
           <Canvas
+            proOptions={{ hideAttribution: true }}
             snapToGrid={snap}
             onNodeContextMenu={(ev, x) => {
               if (x.data.b.k !== "effect" || x.data.folded) return;
@@ -932,16 +1128,6 @@ export default function App() {
             }
           >
             <Background gap={16} color="#364353" />
-            <Controls showInteractive={false} showFitView={false}>
-              <button
-                className="react-flow__controls-button"
-                aria-label="Fit View"
-                title="适配画布"
-                onClick={() => fitLayout(g.blocks)}
-              >
-                ⛶
-              </button>
-            </Controls>
           </Canvas>
         </Resize.Provider>
         {menu && b?.k === "effect" && (
@@ -961,288 +1147,284 @@ export default function App() {
             ))}
           </div>
         )}
-        <footer>
-          {layer || "全局"} · {g.blocks.length} 节点 · {g.wires.length} 连线 ·{" "}
-          {e.jobs.length} 待执行
-        </footer>
       </section>
-      <aside>
-        <h3>实例 · 点击聚焦</h3>
-        {g.units.map((a) => (
-          <button
-            key={a.id}
-            className="row"
-            aria-pressed={unit === a.id}
-            onClick={() => {
-              U(a.id);
-              L(a.layer);
-              E(0);
-            }}
-          >
-            #{a.id} {a.layer}　
-            {g.blocks
-              .filter((n) => n.k === "state")
-              .map((n) => (
-                <span key={n.id}>
-                  {n.label} {e.dictionary(n.id).get(a.id)}{" "}
-                </span>
-              ))}
-          </button>
-        ))}
-        {l && (
-          <button
-            onClick={() => {
-              const id = Math.max(...g.units.map((a) => a.id)) + 1;
-              edit((d) => d.units.push({ id, layer, team: 1, position: 0 }));
-              U(id);
-            }}
-          >
-            ＋ 实例
-          </button>
-        )}
-        <p>
-          #{unit} · {u.layer}
-        </p>
-        {(["team", "position"] as const).map((k) => (
-          <label key={k}>
-            {k === "team" ? "队伍" : "位置"}{" "}
-            <input
-              type="number"
-              value={u[k]}
-              onChange={(ev) =>
-                edit((d) => {
-                  d.units.find((a) => a.id === unit)![k] = Number(
-                    ev.target.value,
-                  );
-                })
-              }
-            />
-          </label>
-        ))}
-        <h3>信号来源 · {senders.length ? "多选" : "跟随聚焦"}</h3>
-        {g.units.map((a) => (
-          <button
-            key={a.id}
-            aria-pressed={senders.includes(a.id)}
-            onClick={() =>
-              setSenders((s) =>
-                s.includes(a.id) ? s.filter((i) => i !== a.id) : [...s, a.id],
-              )
-            }
-          >
-            #{a.id}
-          </button>
-        ))}
-        {!!senders.length && (
-          <button onClick={() => setSenders([])}>清空</button>
-        )}
-        <br />
-        {g.blocks
-          .filter((a) => a.k === "input")
-          .map((a) => (
-            <button key={a.id} className="action" onClick={() => fire(a.id)}>
-              {a.label}
-            </button>
-          ))}
-        <h3>属性</h3>
-        {multi.length > 1 && (
-          <button
-            onClick={() => {
-              const name = prompt("区域名");
-              if (name) {
-                edit(
-                  (d) =>
-                    d.blocks
-                      .filter((a) => multi.includes(a.id))
-                      .forEach((a) => (a.group = name)),
-                  true,
+      <aside className="inspector">
+        <div className="panel">
+          <h3>
+            <FiBox />
+            实例
+            <button
+              className="tool"
+              aria-label="添加实例"
+              title={"添加实例 · " + (layer || u.layer)}
+              onClick={() => {
+                const id = Math.max(...g.units.map((a) => a.id)) + 1;
+                const template = layer || u.layer;
+                edit((d) =>
+                  d.units.push({ id, layer: template, team: 1, position: 0 }),
                 );
-                F([...fold, name]);
-                M([]);
-              }
-            }}
-          >
-            折叠所选 {multi.length} 节点
-          </button>
-        )}
-        {b && (
-          <>
-            <input
-              value={b.label}
-              onChange={(ev) => patch({ label: ev.target.value })}
-            />
-            {b.k === "reference" && (
-              <label>
-                共享状态
-                <select
-                  value={b.ref}
-                  onChange={(ev) =>
-                    patch({
-                      ref: ev.target.value,
-                      label: "↗ " + e.block(ev.target.value).label,
-                    })
-                  }
-                >
+                U(id);
+                L(template);
+              }}
+            >
+              <FiPlus />
+            </button>
+          </h3>
+          <div className="list">
+            {g.units.map((a) => (
+              <button
+                key={a.id}
+                className="row"
+                aria-pressed={unit === a.id}
+                onClick={() => {
+                  U(a.id);
+                  L(a.layer);
+                }}
+              >
+                <small>#{a.id}</small>
+                <strong>{a.layer}</strong>
+                <span className="stats">
                   {g.blocks
-                    .filter((x) => x.k === "state")
-                    .map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.label}
-                      </option>
+                    .filter((n) => n.k === "state")
+                    .map((n) => (
+                      <span key={n.id}>
+                        {n.label} <b>{e.dictionary(n.id).get(a.id)}</b>
+                      </span>
                     ))}
-                </select>
-              </label>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="panel">
+          <h3>
+            <FiSliders />
+            实例属性
+            <small>
+              #{unit} · {u.layer}
+            </small>
+          </h3>
+          {(["team", "position"] as const).map((k) => (
+            <label key={k}>
+              {k === "team" ? "队伍" : "位置"}{" "}
+              <input
+                type="number"
+                value={u[k]}
+                onChange={(ev) =>
+                  edit((d) => {
+                    d.units.find((a) => a.id === unit)![k] = Number(
+                      ev.target.value,
+                    );
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+        {inputsForUnit.length > 0 && (
+          <div className="panel">
+            <h3>
+              <FiActivity />
+              输入
+            </h3>
+            <div className="actions">
+              {inputsForUnit.map((a) => (
+                <button
+                  key={a.id}
+                  className="action"
+                  onClick={() => fire(a.id)}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {(b || w || multi.length > 1) && (
+          <div className="panel properties">
+            <h3>
+              <FiCpu />
+              {b ? "节点属性" : w ? "连线属性" : "选区"}
+              {b && <small>{titles[b.k]}</small>}
+            </h3>
+            {multi.length > 1 && (
+              <button
+                onClick={() => {
+                  const name = prompt("区域名");
+                  if (name) {
+                    edit(
+                      (d) =>
+                        d.blocks
+                          .filter((a) => multi.includes(a.id))
+                          .forEach((a) => (a.group = name)),
+                      true,
+                    );
+                    F([...fold, name]);
+                    M([]);
+                  }
+                }}
+              >
+                折叠所选 {multi.length} 节点
+              </button>
             )}
-            {(b.k === "state" || b.k === "reference" || b.k === "timer") && (
-              <p>
-                索引词典 ·{" "}
-                {g.units
-                  .map(
-                    (a) =>
-                      "#" +
-                      a.id +
-                      " → " +
-                      (b.k === "timer"
-                        ? e.remaining(b.id, a.id) + "f"
-                        : e.dictionary(b.id).get(a.id)),
-                  )
-                  .join("　")}
-              </p>
-            )}
-            {b.k === "tap" && (
-              <p>上端输出继续传播，下端绿线引出本次角色 ID。</p>
-            )}
-            {b.k === "sample" && <p>信号到达时读取数值，携值继续。</p>}
-            {b.k === "space" && <p>命中按对象派生索引。逐个保留旧版行为。</p>}
-            {b.k !== "reference" && (
+            {b && (
               <>
                 <label>
-                  全局值
+                  名称
                   <input
-                    type="number"
-                    value={b.n}
-                    onChange={(ev) => patch({ n: Number(ev.target.value) })}
+                    value={b.label}
+                    onChange={(ev) => patch({ label: ev.target.value })}
                   />
                 </label>
-                {l && (
+                {b.k === "reference" && (
                   <label>
-                    {layer} 覆盖
-                    <input
-                      type="number"
-                      value={l.values[b.id] ?? ""}
-                      placeholder={String(b.n)}
+                    共享状态
+                    <select
+                      value={b.ref}
                       onChange={(ev) =>
-                        edit((d) => {
-                          const v = d.layers.find(
-                            (a) => a.name === layer,
-                          )!.values;
-                          if (ev.target.value === "") delete v[b.id];
-                          else v[b.id] = Number(ev.target.value);
+                        patch({
+                          ref: ev.target.value,
+                          label: "↗ " + e.block(ev.target.value).label,
+                        })
+                      }
+                    >
+                      {g.blocks
+                        .filter((x) => x.k === "state")
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.label}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                {fields[b.k] && (
+                  <>
+                    <label>
+                      {fields[b.k]}
+                      <Parameter
+                        kind={b.k}
+                        value={b.n}
+                        change={(v) => patch({ n: Number(v) })}
+                      />
+                    </label>
+                    {l && (
+                      <label>
+                        {layer} 覆盖
+                        <Parameter
+                          kind={b.k}
+                          value={l.values[b.id] ?? ""}
+                          placeholder={b.n}
+                          change={(v) =>
+                            edit((d) => {
+                              const values = d.layers.find(
+                                (a) => a.name === layer,
+                              )!.values;
+                              if (v === "") delete values[b.id];
+                              else values[b.id] = Number(v);
+                            })
+                          }
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {b.k === "timeline" && (
+                  <label>
+                    额外触发帧
+                    <input
+                      key={b.id}
+                      placeholder="如 3, 9"
+                      defaultValue={b.beats?.join(",")}
+                      onBlur={(ev) =>
+                        patch({
+                          beats: ev.target.value
+                            .split(",")
+                            .filter(Boolean)
+                            .map(Number)
+                            .filter(Number.isFinite),
                         })
                       }
                     />
                   </label>
                 )}
+
+                {b.group && (
+                  <button onClick={() => F([...fold, b.group!])}>
+                    折叠 {b.group}
+                  </button>
+                )}
+                <button className="danger" onClick={remove}>
+                  <FiTrash2 />
+                  删除节点
+                </button>
               </>
             )}
-            {b.k === "timeline" && (
-              <label>
-                额外触发帧（逗号分隔）
-                <input
-                  key={b.id}
-                  defaultValue={b.beats?.join(",")}
-                  onBlur={(ev) =>
-                    patch({
-                      beats: ev.target.value
-                        .split(",")
-                        .filter(Boolean)
-                        .map(Number)
-                        .filter(Number.isFinite),
+            {w && (
+              <>
+                <p>
+                  {e.block(w.a).label} / {w.out} → {e.block(w.b).label} /{" "}
+                  {w.port}
+                </p>
+                <button
+                  aria-pressed={w.local}
+                  onClick={() =>
+                    edit((d) => {
+                      d.wires.find((a) => a.id === sel)!.local = !w.local;
                     })
                   }
-                />
-              </label>
+                >
+                  跟随当前对象
+                </button>
+                {l && (
+                  <button
+                    aria-pressed={!hidden(w.id)}
+                    onClick={() => toggle(w.id)}
+                  >
+                    模板启用
+                  </button>
+                )}
+                {["trigger", "pulse"].includes(mode(w.out)) && (
+                  <button
+                    onClick={() => {
+                      const id = crypto.randomUUID();
+                      edit((d) => {
+                        const a = e.block(w.a),
+                          z = e.block(w.b);
+                        d.blocks.push({
+                          id,
+                          k: "tap",
+                          label: "索引",
+                          n: 0,
+                          x: (a.x + z.x) / 2,
+                          y: (a.y + z.y) / 2,
+                        });
+                        d.wires.push({
+                          id: crypto.randomUUID(),
+                          a: id,
+                          out: "继续",
+                          b: w.b,
+                          port: w.port,
+                        });
+                        Object.assign(
+                          d.wires.find((x) => x.id === w.id)!,
+                          { b: id, port: "执行" },
+                        );
+                      });
+                      S(id);
+                    }}
+                  >
+                    插入 ID 分接点
+                  </button>
+                )}
+                <button className="danger" onClick={remove}>
+                  <FiTrash2 />
+                  删除连线
+                </button>
+              </>
             )}
-            {b.k === "effect" && <p>−1 减 · 0 赋值 · 1 加 · 2 乘</p>}
-            {b.group && (
-              <button onClick={() => F([...fold, b.group!])}>
-                折叠 {b.group}
-              </button>
-            )}
-            <button onClick={remove}>删除节点</button>
-          </>
+          </div>
         )}
-        {w && (
-          <>
-            <p>
-              {e.block(w.a).label} / {w.out} → {e.block(w.b).label} / {w.port}
-            </p>
-            <button
-              aria-pressed={w.local}
-              onClick={() =>
-                edit((d) => {
-                  d.wires.find((a) => a.id === sel)!.local = !w.local;
-                })
-              }
-            >
-              跟随当前对象
-            </button>
-            {l && (
-              <button aria-pressed={!hidden(w.id)} onClick={() => toggle(w.id)}>
-                图层启用
-              </button>
-            )}
-            {["trigger", "pulse"].includes(mode(w.out)) && (
-              <button
-                onClick={() => {
-                  const id = crypto.randomUUID();
-                  edit((d) => {
-                    const a = e.block(w.a),
-                      z = e.block(w.b);
-                    d.blocks.push({
-                      id,
-                      k: "tap",
-                      label: "索引",
-                      n: 0,
-                      x: (a.x + z.x) / 2,
-                      y: (a.y + z.y) / 2,
-                    });
-                    d.wires.push({
-                      id: crypto.randomUUID(),
-                      a: id,
-                      out: "继续",
-                      b: w.b,
-                      port: w.port,
-                    });
-                    Object.assign(
-                      d.wires.find((x) => x.id === w.id)!,
-                      { b: id, port: "执行" },
-                    );
-                  });
-                  S(id);
-                }}
-              >
-                插入 ID 分接点
-              </button>
-            )}
-            <button onClick={remove}>删除连线</button>
-          </>
-        )}
-        {!b && !w && (
-          <p>选节点或连线编辑。修改规则将重置模拟。双击区域展开。</p>
-        )}
-        <h3>事件 · {event || "实时"}</h3>
-        <button onClick={() => E(0)}>实时</button>
-        {e.log.slice(0, 40).map((t, i) => (
-          <button
-            className="line"
-            key={i}
-            aria-pressed={event === t.c.id}
-            onClick={() => E(t.c.id)}
-          >
-            @{t.frame} · {t.c.id}　{t.text}　#{t.c.source}→#{t.c.current}
-          </button>
-        ))}
       </aside>
     </main>
   );

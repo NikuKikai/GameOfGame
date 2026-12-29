@@ -1,3 +1,4 @@
+import { route, separate } from "./view/route";
 import { demo, validate, type Graph } from "./model";
 import { Engine } from "./runtime";
 /** Fail with the violated simulation invariant. */
@@ -6,6 +7,14 @@ function check(ok: boolean, label: string) {
 }
 const g = demo();
 const e = new Engine(g);
+check(
+  e.inputs(1).length === 2 &&
+    e
+      .inputs(3)
+      .map((b) => b.id)
+      .join() === "self",
+  "template input filter",
+);
 const a = e.fire("cast", 1);
 e.dictionary("atk").set(1, 300);
 e.fire("cast", 2);
@@ -146,3 +155,34 @@ empty.fire("cast", 1);
 empty.step(6);
 check(empty.dictionary("hp").get(3) === 500, "zero hits skip division");
 console.log("Indexed graph execution checks passed");
+
+/** Check distinct paths, tangents and tip alignment on a shared reverse input. */
+const sources = ["a", "b", "c"];
+const bundle = separate(
+  sources.map((id) => ({ id, source: id, target: "z", targetHandle: "执行" })),
+  sources.map((id, i) => ({ id, data: {}, position: { x: 200, y: i * 8 } })),
+);
+const routes = bundle.map((edge, i) =>
+  route(
+    {
+      sourceX: 206,
+      sourceY: i * 8,
+      targetX: -6,
+      targetY: 0,
+      sourcePosition: "right",
+      targetPosition: "left",
+    } as Parameters<typeof route>[0],
+    edge.data.lanes,
+  ),
+);
+check(
+  new Set(routes.map((r) => r.stem)).size === 3,
+  "distinct incoming angles",
+);
+check(new Set(routes.map((r) => r.y)).size === 3, "separate reverse lanes");
+check(
+  routes.every((r) =>
+    r.path.endsWith(r.arrow.split(" L")[0].replace("M", "L")),
+  ),
+  "arrow tip alignment",
+);

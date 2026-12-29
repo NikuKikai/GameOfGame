@@ -7,7 +7,7 @@ import {
   outputPortSide,
   positionPorts,
 } from "./nodeViewUtils";
-import { Handle } from "@xyflow/react";
+import { Handle } from "./Socket";
 
 /** displayValue for the shared graph view. */
 

@@ -278,7 +278,7 @@ export function demo(): Graph {
   ) {
     wires.push({ a, out, b, port, id });
   }
-  link("cast", "执行", "tl", "启动");
+  link("cast", "执行", "tl", "启动", "attack");
   link("self", "执行", "instant", "启动");
   for (const id of ["tl", "instant"]) link(id, "开始", "origin", "执行");
   link("origin", "索引", "atk", "索引");
@@ -311,7 +311,11 @@ export function demo(): Graph {
     layers: [
       { name: "分摊", off: ["full", "ignite"], values: {} },
       { name: "灼烧", off: ["shared"], values: { atk: 80 } },
-      { name: "守卫", off: ["shared", "ignite"], values: { atk: 30 } },
+      {
+        name: "守卫",
+        off: ["shared", "ignite", "attack"],
+        values: { atk: 30 },
+      },
     ],
     units: ["分摊", "灼烧", "守卫", "守卫"].map((layer, i) => ({
       id: i + 1,
