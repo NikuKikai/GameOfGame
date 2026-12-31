@@ -1,6 +1,7 @@
 export const titles = {
   input: "输入",
-  tap: "索引分接",
+  tap: "索引绑定",
+  relay: "分接",
   sample: "采样",
   reference: "状态引用",
   timeline: "时间轴",
@@ -27,14 +28,20 @@ export type Block = {
   id: string;
   k: Kind;
   label: string;
+  hideLabel?: boolean;
   x: number;
   y: number;
   n: number;
+  channel?: keyof typeof colors;
   group?: string;
+  fixed?: number;
+  comparison?: "le" | "ge";
   beats?: number[];
   ref?: string;
 };
 export type Wire = {
+  start?: "top"|"bottom"|"left"|"right";
+  end?: "top"|"bottom"|"left"|"right";
   id: string;
   a: string;
   b: string;
@@ -45,6 +52,7 @@ export type Wire = {
 export type Layer = {
   name: string;
   off: string[];
+  receiveOff?: string[];
   values: Record<string, number>;
 };
 export type Unit = {
@@ -53,7 +61,12 @@ export type Unit = {
   position: number;
   team: number;
 };
+export type FrameSpace = { rect?: {x:number;y:number;width:number;height:number}; name: string; left: number; top: number; right: number; bottom: number };
 export type Graph = {
+  consumptionMerged?:boolean;
+  bundled?:boolean;
+  permissions?: "explicit";
+  frames?: FrameSpace[];
   version: 3;
   blocks: Block[];
   wires: Wire[];
@@ -65,7 +78,7 @@ export const colors = {
   value: "#5fc4ea",
   trigger: "#e8e2c8",
   effect: "#f0a35c",
-  pulse: "#c29aff",
+  pulse: "#5fc4ea",
 };
 /** Derive wire semantics from the emitting socket. */
 export function mode(out: string) {
@@ -93,6 +106,8 @@ export function ports(k: Kind, beats: number[] = []): [string[], string[]] {
   switch (k) {
     case "input":
       return [[], ["执行"]];
+    case "relay":
+      return [["执行"], ["继续"]];
     case "tap":
       return [["执行"], ["继续", "索引"]];
     case "sample":
@@ -154,9 +169,28 @@ export function ports(k: Kind, beats: number[] = []): [string[], string[]] {
       return [["左", "右"], ["值"]];
   }
 }
+/** Identify the input replaced by an optional literal. */
+export function literalPort(k: Kind) {
+  if (k === "effect") return "值";
+  return ["add", "sub", "mul", "div", "le"].includes(k) ? "右" : undefined;
+}
+
+/** Expose only the inputs that are still externally supplied. */
+export function blockPorts(b: Block): [string[], string[]] {
+  if(b.k==="relay" && b.channel){
+    const [input,output]=channels[b.channel];
+    return [[input],[output]];
+  }
+  const [inputs, outputs] = ports(b.k, b.beats);
+  return [b.fixed === undefined ? inputs : inputs.filter(p => p !== literalPort(b.k)), outputs];
+}
+
 /** Check endpoint compatibility and preserve one supplier per scalar input per layer. */
 export function validate(g: Graph) {
-  if (g.version !== 3 || !g.layers.length || !g.units.length)
+  if (g.frames !== undefined && (!Array.isArray(g.frames) || g.frames.some(f =>
+    !f?.name || (f.rect !== undefined && (!f.rect || ![f.rect.x,f.rect.y,f.rect.width,f.rect.height].every(Number.isFinite) || f.rect.width<=0 || f.rect.height<=0)) || ![f.left, f.top, f.right, f.bottom].every(n => Number.isFinite(n) && n >= 0)
+  ))) throw Error("分组边距无效");
+  if (g.version !== 3 || !Array.isArray(g.layers) || !Array.isArray(g.units))
     throw Error("需要 V3 图层和实例");
   if (
     !Array.isArray(g.wires) ||
@@ -164,6 +198,7 @@ export function validate(g: Graph) {
     g.layers.some(
       (l) =>
         !Array.isArray(l.off) ||
+        (l.receiveOff !== undefined && (!Array.isArray(l.receiveOff) || l.receiveOff.some(id => typeof id !== "string"))) ||
         !l.values ||
         !l.name ||
         !Object.values(l.values).every(Number.isFinite),
@@ -171,14 +206,18 @@ export function validate(g: Graph) {
     g.units.some((u) => ![u.id, u.team, u.position].every(Number.isFinite))
   )
     throw Error("无效的图层或实例配置");
+  normalizeRelays(g);
   const ids = new Set<string>();
   for (const b of g.blocks) {
     if (
       typeof b.id !== "string" ||
       typeof b.label !== "string" ||
+      (b.hideLabel !== undefined && typeof b.hideLabel !== "boolean") ||
       b.id.startsWith("group:") ||
       ids.has(b.id) ||
       !Object.hasOwn(titles, b.k) ||
+      (b.fixed !== undefined && (!Number.isFinite(b.fixed) || !literalPort(b.k))) ||
+      (b.comparison !== undefined && (b.k !== "le" || !["le","ge"].includes(b.comparison))) ||
       ![b.x, b.y, b.n].every(Number.isFinite) ||
       (b.beats && (!Array.isArray(b.beats) || !b.beats.every(Number.isFinite)))
     )
@@ -201,23 +240,17 @@ export function validate(g: Graph) {
   for (const w of g.wires) {
     const a = g.blocks.find((b) => b.id === w.a),
       b = g.blocks.find((b) => b.id === w.b);
+    if (b?.k === "register" && w.port === "存入携值") w.port = "写入";
     if (
       !a ||
       !b ||
-      !ports(a.k, a.beats)[1].includes(w.out) ||
-      !ports(b.k)[0].includes(w.port) ||
+      !blockPorts(a)[1].includes(w.out) ||
+      !blockPorts(b)[0].includes(w.port) ||
       ids.has(w.id)
     )
-      throw Error("端口无效");
+      throw Error("端口无效 " + w.a + "." + w.out + " → " + w.b + "." + w.port);
     ids.add(w.id);
-    const expected =
-      w.port === "索引"
-        ? "index"
-        : w.port === "修改"
-          ? "effect"
-          : ["条件", "时长", "范围", "左", "右", "值"].includes(w.port)
-            ? "value"
-            : "trigger";
+    const expected = inputChannel(w.port);
     if (
       mode(w.out) !== expected &&
       !(mode(w.out) === "pulse" && expected === "trigger")
@@ -324,4 +357,61 @@ export function demo(): Graph {
       team: i < 2 ? 1 : 2,
     })),
   };
+}
+
+const channels = {
+  trigger:["执行","继续"], pulse:["执行","携值"], effect:["修改","修改"],
+  index:["索引","索引"], value:["值","值"],
+} as const;
+
+/** Execution sinks can also receive a pulse without stripping its payload. */
+function inputChannel(port:string){
+  if(port==="索引")return "index";
+  if(port==="修改")return "effect";
+  return ["条件","时长","范围","左","右","值"].includes(port)?"value":"trigger";
+}
+
+/** Infer one channel from all external sockets of a connected set of junctions. */
+export function normalizeRelays(g:Graph){
+  const pending=new Map<string,Block>();
+  for(const b of g.blocks){
+    if(["pulseRelay","valueRelay"].includes(b.k)) b.k="relay";
+    if(b.k==="relay") pending.set(b.id,b);
+  }
+  const adjacent=new Map<string,Wire[]>();
+  for(const w of g.wires)for(const id of [w.a,w.b])if(pending.has(id)){
+    if(!adjacent.has(id)) adjacent.set(id,[]);
+    adjacent.get(id)!.push(w);
+  }
+  for(const root of pending.values()){
+    const group=new Map([[root.id,root]]);
+    const links=new Set<Wire>();
+    for(const b of group.values()){
+      pending.delete(b.id);
+      for(const w of adjacent.get(b.id)??[]){
+        links.add(w);
+        const next=pending.get(w.a===b.id?w.b:w.a);
+        if(next) group.set(next.id,next);
+      }
+    }
+    const types=new Set<keyof typeof colors>();
+    let signal=false;
+    for(const w of links){
+      if(!group.has(w.a))types.add(mode(w.out));
+      if(!group.has(w.b)){
+        const t=inputChannel(w.port);
+        if(t==="trigger")signal=true;
+        else types.add(t);
+      }
+    }
+    const [channel]=types;
+    if(types.size>1 || (signal && channel && channel!=="trigger" && channel!=="pulse"))
+      throw Error("相连的分接点只能连接同一种类型的线");
+    const [port,out]=channels[channel??"trigger"];
+    for(const b of group.values())b.channel=channel;
+    for(const w of links){
+      if(group.has(w.a)) w.out=out;
+      if(group.has(w.b)) w.port=port;
+    }
+  }
 }

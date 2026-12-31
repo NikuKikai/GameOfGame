@@ -1,5 +1,12 @@
+import {corner,corners,resolveLink} from "./view/junction";
+import {removeUnusedSignals} from "./physicalExample";
+import {body,place,regions,placement} from "./view/frames";
+import { physicalExample } from "./physicalExample";
+import { activeRoutes, preparePermissions, idViews, pinKey, emphasis } from "./activeRoutes";
+import { boundary, sideSocket, specialOutline } from "./view/geometry";
+import { endfield, upgradeDamage, upgradeRoster, originalEndfield, simplifyEndfield, reactions, targetId } from "./endfield";
 import { route, separate } from "./view/route";
-import { demo, validate, type Graph } from "./model";
+import { demo, blockPorts, validate, type Graph } from "./model";
 import { Engine } from "./runtime";
 /** Fail with the violated simulation invariant. */
 function check(ok: boolean, label: string) {
@@ -94,10 +101,11 @@ check(
     .join(",") === "0开始,3到时,3分拍2,6到时,6主拍,9到时,9分拍1,9结束",
   "independent timeline outputs",
 );
-const mixed = new Engine(demo());
+const mixed = new Engine(preparePermissions(demo()));
 mixed.fire("cast", 1);
 mixed.fire("cast", 2);
 mixed.dictionary("atk").set(1, 75);
+mixed.g.layers[0].receiveOff = mixed.g.wires.map(w => w.id);
 mixed.fire("self", 1);
 mixed.fire("self", 2);
 const life = mixed.dictionary("hp");
@@ -186,3 +194,385 @@ check(
   ),
   "arrow tip alignment",
 );
+
+/** Apply the only enabled example action for each selected operator. */
+function combo(...actors: number[]) {
+  const sim = new Engine(JSON.parse(JSON.stringify(preparePermissions(endfield(true)))));
+  for (const actor of actors) sim.fire(sim.inputs(actor)[0].id, actor);
+  return sim;
+}
+for (let i = 1; i <= 4; i++) {
+  for (let j = 1; j <= 4; j++) {
+    const sim = combo(i, i, j);
+    check(
+      sim.dictionary("层数").get(targetId) === (i === j ? 3 : 0),
+      "reaction consumption",
+    );
+    if (i !== j)
+      check(
+        sim.remaining(reactions[j - 1], targetId) > 0,
+        "second element determines reaction",
+      );
+  }
+}
+const capped = combo(1, 1, 1, 1, 1);
+check(capped.dictionary("层数").get(9) === 4, "infliction cap");
+capped.step(599);
+capped.fire("输入电磁附着", 1);
+capped.step();
+check(capped.remaining("附着时限", 9) === 599, "refresh at cap");
+capped.step(599);
+check(capped.dictionary("附着").get(9) === 0, "expire");
+const frozen = combo(1, 3, 5);
+check(
+  !frozen.remaining("冻结", 9) && Math.abs(frozen.dictionary("生命").get(9)! - (20000 - 303 - 332 * 2.6 - 297 * 3.4)) < 1e-6,
+  "shatter on first physical",
+);
+check(
+  frozen.dictionary("破防").get(9) === 1 && !frozen.remaining("击飞", 9),
+  "first hit only vulnerable",
+);
+const burst = combo(7, 5, 6, 5, 6, 8);
+check(
+  burst.dictionary("破防").get(9) === 0 &&
+    burst.remaining("碎甲", 9) === 900 &&
+    burst.remaining("失衡", 9) === 150,
+  "consume four and stagger",
+);
+const burning = combo(1, 2);
+burning.step(15);
+burning.fire("输入电磁附着", 1);
+burning.fire("输入灼热附着", 2);
+const health = burning.dictionary("生命").get(9)!;
+burning.step(300);
+check(
+  Math.abs(health - burning.dictionary("生命").get(9)! - 294 * 0.24 * 10) < 1e-6 && !burning.jobs.length,
+  "ten ticks after refresh",
+);
+const corrosion = combo(1, 4);
+corrosion.step(300);
+check(
+  Math.abs(corrosion.dictionary("减抗").get(9)! - 0.12) < 1e-6,
+  "corrosion ramp",
+);
+corrosion.step(150);
+check(corrosion.dictionary("减抗").get(9) === 0, "corrosion expiry");
+console.log("Endfield checks passed");
+
+// Check the signed distance from each socket center to the outer contour.
+const timerOutline = specialOutline("timer");
+for (const side of ["left", "right"] as const) {
+  const count = side === "left" ? 6 : 5;
+  for (let i = 0; i < count; i++) {
+    const {x, y} = sideSocket(timerOutline, side, i, count);
+    const distance = Math.hypot(Math.abs(x - 40) - 15, Math.max(0, Math.abs(y - 40) - 15));
+    check(Math.abs(distance - 25) < 1e-8, "timer port on outer contour");
+  }
+}
+const op = boundary({width:36, height:36, radius:18, outset:0}, "left", 11);
+check(Math.abs(Math.hypot(op.x - 18, op.y - 18) - 18) < 1e-8, "operator port on circle");
+const statePort = boundary({width:60, height:32, radius:16, outset:0}, "right", 8);
+check(Math.abs(Math.hypot(statePort.x - 44, 8) - 16) < 1e-8, "state port on capsule");
+check(boundary({width:36, height:36, radius:10, outset:1}, "top", 18).y === -1, "outer stroke");
+
+// Move a measured blocker across both axes and check that the arc returns to its chord.
+for (const vertical of [false, true]) {
+  const ports = {
+    sourceX: vertical ? 0 : 6, sourceY: vertical ? 6 : 0,
+    targetX: vertical ? 0 : 394, targetY: vertical ? 394 : 0,
+    sourcePosition: vertical ? "bottom" : "right",
+    targetPosition: vertical ? "top" : "left",
+  } as Parameters<typeof route>[0];
+  const edges = [{id:"link",source:"one",target:"two"}];
+  const blocker = {id:"wall", data:{}, measured:{width:64,height:64},
+    position:vertical ? {x:-32,y:168} : {x:168,y:-32}};
+  const around = route(ports, separate(edges,[blocker])[0].data.lanes);
+  check(Math.abs(vertical ? around.x : around.y) > 39, "arc clears blocker");
+  blocker.position = {x:600,y:600};
+  const clear = route(ports, separate(edges,[blocker])[0].data.lanes);
+  check((vertical ? clear.x : clear.y) === 0, "clear chord after drag");
+  const pair = separate([...edges,{...edges[0],id:"parallel"}],[]);
+  const offsets = pair.map(e => route(ports,e.data.lanes));
+  check(vertical ? offsets[0].x * offsets[1].x < 0 : offsets[0].y * offsets[1].y < 0,
+    "parallel edges fan to opposite sides");
+}
+console.log("Arc routing checks passed");
+
+// Preserve the edited layout and layer-dependent sources during the example upgrade.
+const saved = originalEndfield();
+saved.blocks.find(b => b.id === "失衡上限")!.x = 789;
+saved.layers[0].values["单位倍率"] = 2;
+const upgraded = simplifyEndfield(saved);
+validate(upgraded);
+const threshold = upgraded.blocks.find(b => b.id === "失衡上限")!;
+check(threshold.x === 789 && threshold.comparison === "ge" && threshold.fixed === 100, "layout and reversed comparison");
+check(upgraded.blocks.some(b => b.id === "单位倍率"), "preserve layer overrides");
+check(!blockPorts(threshold)[0].includes("右"), "hide fixed operand");
+delete threshold.fixed;
+check(blockPorts(threshold)[0].includes("右"), "restore external operand");
+const clean = endfield(true);
+check(!clean.blocks.some(b => b.id === "单位倍率"), "inline shared unit multipliers");
+check(clean.wires.filter(w => w.a === "基础倍率").length === 8, "keep sample source");
+check(clean.blocks.find(b => b.id === "清空层数")?.fixed === 0, "zero is a literal");
+const oldEngine = new Engine(originalEndfield()), newEngine = new Engine(clean);
+for (const actor of [1,1,2,3,4,5,5,6,5,6,7,8,4,2,3,6]) {
+  for (const sim of [oldEngine, newEngine]) {
+    sim.fire(sim.inputs(actor)[0].id, actor);
+    sim.step(30);
+  }
+  for (const b of clean.blocks.filter(n => n.k === "state"))
+    check(oldEngine.dictionary(b.id).get(targetId) === newEngine.dictionary(b.id).get(targetId), "inline parity " + b.id);
+}
+console.log("Inline operand checks passed");
+
+// Compare layer reachability with real passages, including delayed effects and shared state.
+const projections = clean.layers.map(l => activeRoutes(clean, l));
+for (const [i, active] of projections.entries()) {
+  const feeds = clean.wires.filter(w => w.a === "基础倍率" && active.has(w.id));
+  check(feeds.length === (i < 8 ? 1 : 0), "single active base multiplier");
+  if (i === 8) {
+    check(active.size === 0, "idle training target");
+    continue;
+  }
+  const action = newEngine.inputs(i+1)[0].label;
+  check(feeds[0].b === "施加" + action, "correct sample for " + action);
+  check(clean.wires.every(w => !active.has(w.id) || !w.a.startsWith("施加") ||
+    w.a === feeds[0].b), "other sample outputs are inactive");
+  check(clean.wires.some(w => active.has(w.id) && w.a === "冻结" && w.out === "激活") === (i >= 4),
+    "only physical attacks read freeze");
+  check(clean.wires.some(w => active.has(w.id) && w.b === "冻结" && w.port === "启动") === (i === 2),
+    "reading freeze does not start it");
+}
+for (let a = 1; a <= 8; a++) for (let b = 1; b <= 8; b++) {
+  const sim = combo(a,b,b);
+  sim.step(700);
+  for (const p of sim.passages)
+    check(projections[p.source-1].has(p.wire), "missed active wire " + p.wire);
+}
+const baseline = demo();
+for (const layer of baseline.layers) {
+  const selected = activeRoutes(baseline, layer);
+  check(baseline.wires.some(w => selected.has(w.id) && w.a === "dot") === (layer.name === "灼烧"),
+    "inactive timer branch is dimmed");
+}
+console.log("Layer reachability checks passed");
+
+// Check the compact teaching graph against the full physical routes.
+const lesson = preparePermissions(physicalExample());
+validate(lesson);
+check(lesson.blocks.length < clean.blocks.length*0.56, "compact example size");
+check(new Set(lesson.blocks.map(b => [b.x,b.y].join())).size === lesson.blocks.length, "unique teaching positions");
+for (const first of [5,6,7,8]) for (const next of [5,6,7,8]) {
+  const small = new Engine(lesson), full = new Engine(clean);
+  for (const id of [first,next,5,6,6,5,8,7,first]) {
+    for (const sim of [small, full]) {
+      check(sim.inputs(id).length === 1, "physical input");
+      sim.fire(sim.inputs(id)[0].id,id);
+      sim.step(15);
+    }
+    for (const key of ["生命","破防","失衡值","物理易伤"])
+      check(small.dictionary(key).get(9) === full.dictionary(key).get(9),"physical parity "+key);
+    for (const key of ["击飞","倒地","失衡","碎甲"])
+      check(small.remaining(key,9) === full.remaining(key,9),"timer parity "+key);
+  }
+}
+const ice = new Engine(lesson);
+check(ice.inputs(9)[0].id === "预置冻结","freeze setup");
+ice.fire("预置冻结",9);
+check(ice.remaining("冻结",9) === 180,"prepared freeze");
+ice.fire("输入击飞",5);
+check(!ice.remaining("冻结",9) && Math.abs(ice.dictionary("生命").get(9)! - (20000 - 297 * 3.4)) < 1e-6 && ice.dictionary("破防").get(9) === 1,"shatter on first hit");
+console.log("Physical example checks passed");
+
+for (const graph of [endfield(), physicalExample()]) {
+  const sim = new Engine(graph);
+  check(graph.units.map(u => u.layer).join() === "陈千语,黎风,管理员,骏卫,训练目标", "physical starting roster");
+  for (const [i,atk] of [297,312,319,321,0].entries()) {
+    check(sim.dictionary("攻击力").get(i+5) === atk, "level 90 ATK");
+    check(sim.dictionary("生命").get(i+5) === (i===4 ? 20000 : 5495), "level 90 HP");
+  }
+}
+const legacy = endfield(true);
+for (const l of legacy.layers) {
+  delete l.values.生命;
+  if (l.name !== "训练目标") l.values.攻击力 = 100;
+}
+legacy.layers[4].values.攻击力 = 456;
+check(upgradeRoster(legacy) && legacy.units.length === 5, "legacy roster");
+check(legacy.layers[4].values.攻击力 === 456 && legacy.layers[4].values.生命 === 5495, "keep edited ATK");
+legacy.units.push({id:10,layer:"佩丽卡",team:1,position:0});
+const added = new Engine(legacy);
+check(!upgradeRoster(legacy) && added.dictionary("攻击力").get(10) === 303 && added.inputs(10).length === 1, "add caster from template");
+console.log("Roster checks passed");
+
+// Distinguish state ownership from a read dependency without requiring a target instance.
+for (const graph of [physicalExample(), endfield()]) {
+  preparePermissions(graph);
+  const layerFor = (name: string) => graph.layers.find(l => l.name === name)!;
+  const admin = idViews(graph,layerFor("管理员"));
+  const guard = idViews(graph,layerFor("骏卫"));
+  const targetLayer = layerFor("训练目标");
+  const victim = idViews(graph,targetLayer);
+  const start = graph.wires.find(w => w.b === "碎甲" && w.port === "启动")!;
+  const read = graph.wires.find(w => w.a === "碎甲" && w.out === "激活")!;
+  check(!admin.use.bodies.has("碎甲") && !admin.use.wires.has(start.id), "no external breach write");
+  check(admin.use.ports.has(pinKey("碎甲","output","激活")) && admin.use.wires.has(read.id), "external breach read");
+  check(admin.receive.bodies.has("碎甲") && admin.receive.wires.has(start.id), "administrator accepts breach");
+  check(guard.use.bodies.has("碎甲") && guard.use.wires.has(start.id), "guard applies breach");
+  check(emphasis(guard,"receive","wires",start.id) === 1 && emphasis(guard,"use","wires",start.id) === 1, "overlap");
+  for (const id of ["生命","扣除生命","失衡","击飞","倒地","碎甲"])
+    check(victim.receive.bodies.has(id), "receiver sees " + id);
+  check(!victim.receive.bodies.has("输入击飞") && !victim.use.bodies.has("碎甲"), "no attack for target");
+  targetLayer.receiveOff!.push(start.id);
+  const immune = new Engine(graph);
+  immune.fire("输入击飞",5);
+  immune.fire("输入碎甲",8);
+  check(!immune.remaining("碎甲",9) && immune.dictionary("生命").get(9)! < 20000,"receiver gate");
+  check(!idViews(graph,targetLayer).receive.wires.has(start.id), "disabled incoming route");
+  check(!idViews(graph,targetLayer).receive.bodies.has("碎甲"), "a read alone does not apply a timer");
+  check(emphasis(admin,"use","wires",start.id) === 0.35, "opposite permission");
+  check(emphasis(idViews(graph,targetLayer),"all","wires",start.id) === 0.1, "both disabled");
+  targetLayer.receiveOff!.pop();
+  layerFor("骏卫").receiveOff!.push(start.id);
+  const caster = new Engine(graph);
+  caster.fire("输入击飞",5);
+  caster.fire("输入碎甲",8);
+  check(caster.remaining("碎甲",9) > 0, "receiving gate independent of casting");
+  layerFor("骏卫").off = graph.wires.filter(w => w.id !== start.id).map(w => w.id);
+  preparePermissions(graph);
+  graph.units = [];
+  check(idViews(graph,layerFor("骏卫")).use.wires.has(start.id),"edit without units");
+}
+console.log("ID view checks passed");
+
+// A relay forwards each event unchanged and fans out in wire order.
+const routed = physicalExample();
+check(routed.blocks.find(b => b.id === "触发猛击")?.k === "relay", "smash uses a signal relay");
+check(routed.blocks.find(b => b.id === "命中")?.k === "tap", "hit preserves its index");
+const smash = new Engine(routed);
+for (const damage of [319,1276]) {
+  const before = smash.dictionary("生命").get(9)!;
+  smash.fire("输入猛击",7);
+  check(before - smash.dictionary("生命").get(9)! === damage,"smash damage");
+}
+check(smash.dictionary("破防").get(9) === 0, "relay also consumes stacks");
+const shared = demo();
+shared.blocks.push({id:"relay", k:"relay",label:"relay",x:0,y:0,n:0});
+for (const w of shared.wires) if (w.b === "key") w.b = "relay";
+shared.wires.push({id:"through",a:"relay",out:"继续",b:"key",port:"执行"});
+const via = new Engine(shared);
+via.fire("self",1);
+via.fire("cast",1);
+via.step(6);
+check(via.dictionary("hp").get(1) === 380 && via.dictionary("hp").get(3) === 440, "merge preserves payload");
+console.log("Relay checks passed");
+
+// Verify explicit dataflow and one-time conversion of saved examples.
+const migrated = preparePermissions(endfield(true,true));
+check(upgradeDamage(migrated) && !upgradeDamage(migrated),"upgrade once");
+validate(migrated);
+const replay = new Engine(migrated);
+const reference = new Engine(originalEndfield());
+for (const actor of [5,5,5,5,5,8,1,2,3,4,7]) {
+  for (const sim of [replay,reference]) sim.fire(sim.inputs(actor)[0].id,actor);
+  check(replay.dictionary("生命").get(9) === reference.dictionary("生命").get(9),"saved damage parity");
+}
+const firstHit = new Engine(lesson);
+firstHit.fire("输入击飞",5);
+const limit = lesson.wires.find(w => w.a === "破防上限")!;
+check(!firstHit.passages.some(p => p.wire === limit.id),"skip cap on first hit");
+firstHit.fire("输入击飞",5);
+check(firstHit.passages.some(p => p.wire === limit.id),"check cap on repeat hit");
+check(!lesson.blocks.some(b => b.k === "signal"),"no implicit context reads");
+check(lesson.wires.some(w => w.b === "信号" && w.port === "写入"),"explicit multiplier");
+
+// Test layout transactions independently of pointer sampling or browser zoom.
+const layoutDoc=physicalExample();
+const areas=regions(layoutDoc.blocks.map(b=>({id:b.id,data:{b},position:b})),layoutDoc.frames);
+const mark=layoutDoc.blocks.find(b=>b.id==="破防后")!;
+const area=areas.find(f=>f.name==="破防")!;
+const outside=body(mark);
+const inside={...outside,x:area.rect.x+10,y:area.rect.y+10};
+check(place(layoutDoc,areas,new Map([[mark.id,inside]])) && mark.group===area.name,"enter frame");
+check(!place(layoutDoc,areas,new Map([[mark.id,{...inside,x:area.rect.x-10}]])) && mark.x===inside.x,"rollback boundary");
+check(place(layoutDoc,areas,new Map([[mark.id,outside]])) && !mark.group,"exit frame");
+check(placement([...areas,{...area,name:"copy"}],new Map(),area.name).invalid.has(area.name),"overlap");
+for(const f of areas) check(!placement(areas,new Map(layoutDoc.blocks.map(b=>[b.id,body(b)])),f.name).invalid.size,"default region "+f.name);
+console.log("Layout checks passed");
+
+// Preserve connected legacy readers and remove only unused stagger readers.
+const legacySignals=physicalExample();
+legacySignals.blocks.push(...["idle","linked"].map(id=>({id,k:"signal" as const,label:"信号值",group:"失衡",x:0,y:0,n:0})));
+legacySignals.wires.push({id:"legacy-read",a:"linked",out:"值",b:"索敌",port:"范围"});
+check(removeUnusedSignals(legacySignals) && !removeUnusedSignals(legacySignals),"one-time signal cleanup");
+check(legacySignals.blocks.some(b=>b.id==="linked") && !legacySignals.blocks.some(b=>b.id==="idle"),"keep connected readers");
+validate(legacySignals);
+
+// Reading an indexed scalar lights its body; spawning must not reset active effects.
+check(adminView().use.bodies.has("攻击力"), "attack value visible");
+/** Inspect the edited physical template without a running actor. */
+function adminView(){return idViews(lesson,lesson.layers.find(l=>l.name==="管理员")!);}
+const growing=new Engine(physicalExample());
+growing.fire("输入击飞",5);
+growing.fire("输入碎甲",8);
+growing.step(15);
+const remaining=growing.remaining("碎甲",9);
+growing.addUnit({id:10,layer:"管理员",team:1,position:0});
+check(remaining>0 && growing.frame===15 && growing.remaining("碎甲",9)===remaining && growing.dictionary("攻击力").get(10)===319,"live spawn");
+
+// Physical sockets never replace logical ports in the runtime document.
+const junctionGraph=physicalExample();
+/** Look up endpoints in the sample used for connection tests. */
+function endpoint(id:string){return junctionGraph.blocks.find(b=>b.id===id)!;}
+for(const side of corners){
+  const outbound=resolveLink({source:"破防后",sourceHandle:side,target:"触发猛击",targetHandle:"left"},endpoint);
+  check(outbound?.start===side && outbound.end==="left" && outbound.out==="继续" && outbound.port==="执行","junction to junction");
+  const incoming=resolveLink({source:"首次破防",sourceHandle:"否",target:"破防后",targetHandle:side},endpoint);
+  const reversed=resolveLink({target:"首次破防",targetHandle:"否",source:"破防后",sourceHandle:side},endpoint);
+  check(incoming?.end===side && JSON.stringify(reversed)===JSON.stringify(incoming),"junction incoming "+side);
+  const value=resolveLink({source:"消耗倍率分接",sourceHandle:side,target:"猛击倍率",targetHandle:"in:左"},endpoint);
+  check(value?.port==="左" && value.out==="值" && value.start===side,"scalar corner "+side);
+  check(corner(endpoint("消耗倍率分接"),endpoint("猛击倍率"),side)===side,"remember explicit corner");
+}
+check(!resolveLink({source:"首次破防",sourceHandle:"否",target:"基础倍率",targetHandle:"值"},endpoint),"reject output to output");
+console.log("Junction checks passed");
+
+// A shared trunk must preserve the originating operator and the resolved actor.
+const joined=demo();
+for(const id of ["effects","via","keys"])
+  joined.blocks.push({id,label:id,k:"relay",x:0,y:0,n:0});
+for(const w of joined.wires){
+  if(w.b==="hp")w.b=w.port==="修改"?"effects":"keys";
+}
+joined.wires.push(
+  {id:"mid",a:"effects",out:"继续",b:"via",port:"执行"},
+  {id:"apply",a:"via",out:"继续",b:"hp",port:"修改"},
+  {id:"lookup",a:"keys",out:"继续",b:"hp",port:"索引"},
+);
+joined.blocks.find(b=>b.id==="tick")!.n=1;
+const combined=new Engine(joined);
+combined.fire("cast",2);
+combined.step(6);
+const afterHit=combined.dictionary("hp").get(3)!;
+check(afterHit===420,"effect relay preserves subtraction");
+combined.step(90);
+check(combined.dictionary("hp").get(3)===afterHit+15,"same relay preserves addition");
+joined.wires.push({id:"bad",a:"cast",out:"执行",b:"effects",port:"执行"});
+let blocked=false;
+try{validate(joined);}catch(err){blocked=String(err).includes("同一种类型");}
+check(blocked,"reject mixed junction chain");
+for(const graph of [physicalExample(),endfield()]){
+  const links=graph.wires.filter(w=>["猛击消耗","碎甲消耗"].includes(w.a)&&w.out==="修改");
+  check(links.length===2 && links.every(w=>w.b==="破防消耗分接") &&
+    graph.wires.filter(w=>w.a==="破防消耗分接" && w.b==="破防").length===1,"single consumption trunk");
+}
+
+const liftRoutes=lesson.wires.filter(w=>w.a==="击飞倒地分接");
+check(liftRoutes.length===6 && ["可叠破防","累积失衡"].every(id=>liftRoutes.filter(w=>w.b===id).length===1),"shared physical outputs");
+check(!lesson.blocks.some(b=>["触发击飞","触发倒地"].includes(b.id)),"no redundant physical junctions");
+const emptyGraph={...demo(),layers:[] as Graph["layers"],units:[] as Graph["units"]};
+const emptyWorld=new Engine(emptyGraph);
+check(emptyWorld.dictionary("hp").size===0,"empty template library keeps global state");
+emptyGraph.layers.push({name:"new",values:{hp:321},off:[]});
+emptyWorld.addUnit({id:1,layer:"new",position:0,team:1});
+check(emptyWorld.dictionary("hp").get(1)===321,"first instance after rebuilding the library");

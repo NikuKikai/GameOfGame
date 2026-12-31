@@ -1,20 +1,19 @@
-import { Handle } from "./Socket";
+import { boundary, HIT_SIZE, type Outline, type Side } from "./geometry";
+import { useContext } from "react";
+import { Handle, PortFocus } from "./Socket";
 import { Position } from "@xyflow/react";
 import type { FormalNodeData, NodePort, PortKind } from "./types";
 
 export const GRID = 16;
-export const HANDLE_SIZE = 5;
-export const PORT_RADIUS = 2.5;
-export const MINI_SIZE = GRID * 3;
-export const STATE_WIDTH = GRID * 5;
+
+export const PORT_RADIUS = 3.25;
+export const MINI_SIZE = 36;
+export const STATE_WIDTH = 60;
 export const NODE_HEIGHT = GRID * 3;
 
-export type Layout = {
-  width: number;
-  height: number;
-};
+export type Layout = Outline;
 
-export type PortSide = "top" | "right" | "bottom" | "left";
+export type PortSide = Side;
 export type PortAlign = "start" | "center";
 
 export type PositionedPort = {
@@ -35,6 +34,7 @@ export function portId(port: NodePort) {
 export function nodeLayout(data: FormalNodeData): Layout {
   if (data.kind === "scope") {
     return {
+      radius: 0, outset: 0,
       width: Number(
         data.params.find((param) => param.id === "width")?.value ?? 320,
       ),
@@ -45,45 +45,27 @@ export function nodeLayout(data: FormalNodeData): Layout {
   }
 
   if (data.kind === "state" || data.kind === "register") {
-    return { width: STATE_WIDTH, height: NODE_HEIGHT };
+    return { width: STATE_WIDTH, height: 32, radius: 16, outset: data.kind === "state" ? 0 : 1 };
   }
   if (data.kind === "trigger" && data.triggerType === "timeline") {
     return {
       width: Math.max(3, (data.timelinePorts?.length ?? 1) + 2) * GRID,
-      height: NODE_HEIGHT,
+      height: NODE_HEIGHT, radius: 10, outset: 1,
     };
   }
 
-  return { width: MINI_SIZE, height: MINI_SIZE };
+  if (data.kind === "constant") return { width: 44, height: 32, radius: 16, outset: 1 };
+  return { width: MINI_SIZE, height: MINI_SIZE, radius: data.operatorType ? MINI_SIZE / 2 : 10, outset: data.operatorType ? 0 : 1 };
 }
 
 /** centeredHandle for the shared graph view. */
 
 export function centeredHandle(x: number, y: number) {
   return {
-    left: x - HANDLE_SIZE / 2,
-    top: y - HANDLE_SIZE / 2,
+    width: HIT_SIZE, height: HIT_SIZE, right: "auto", bottom: "auto",
+    left: x - HIT_SIZE / 2,
+    top: y - HIT_SIZE / 2,
   };
-}
-
-/** operatorX for the shared graph view. */
-
-export function operatorX(y: number, side: "left" | "right", size: number) {
-  const radius = size / 2;
-  const dy = y - radius;
-  const dx = Math.sqrt(Math.max(0, radius ** 2 - dy ** 2));
-
-  return side === "left" ? radius - dx : radius + dx;
-}
-
-/** portY for the shared graph view. */
-
-export function portY(index: number, total: number, height: number) {
-  if (total === 1) {
-    return height / 2;
-  }
-
-  return GRID + index * GRID;
 }
 
 /** portSideToHandlePosition for the shared graph view. */
@@ -144,36 +126,15 @@ function coordinateOnSide(
   layout: Layout,
   align: PortAlign,
 ) {
-  const spacing = GRID;
+  const spacing = layout.width === layout.height && layout.radius === layout.width / 2 ? 14 : GRID;
   const centerX = layout.width / 2;
   const centerY = layout.height / 2;
   const offset =
     align === "start" ? index * spacing : (index - (count - 1) / 2) * spacing;
   const startOffset = GRID * 1.5;
 
-  if (side === "top") {
-    return {
-      x: align === "start" ? startOffset + offset : centerX + offset,
-      y: 0,
-    };
-  }
-  if (side === "right") {
-    return {
-      x: layout.width,
-      y: align === "start" ? startOffset + offset : centerY + offset,
-    };
-  }
-  if (side === "bottom") {
-    return {
-      x: align === "start" ? startOffset + offset : centerX + offset,
-      y: layout.height,
-    };
-  }
-
-  return {
-    x: 0,
-    y: align === "start" ? startOffset + offset : centerY + offset,
-  };
+  const center = side === "top" || side === "bottom" ? centerX : centerY;
+  return boundary(layout, side, (align === "start" ? startOffset : center) + offset);
 }
 
 /** positionPorts for the shared graph view. */
@@ -290,60 +251,28 @@ export function PortGlyph(props: {
     .filter(Boolean)
     .join(" ");
 
-  if (canConnectMultiple(props.direction, props.port.kind)) {
-    const size = PORT_RADIUS * 2;
-
-    return (
-      <rect
-        className={className}
-        height={size}
-        width={size}
-        x={props.x - size / 2}
-        y={props.y - size / 2}
-      />
+  const square = canConnectMultiple(props.direction, props.port.kind);
+  const size = PORT_RADIUS * 2;
+  /** Draw the same contour twice to keep the separation stroke outside the color. */
+  function glyph(classes: string) {
+    return square ? (
+      <rect className={classes} height={size} width={size}
+        x={props.x - PORT_RADIUS} y={props.y - PORT_RADIUS} />
+    ) : (
+      <circle className={classes} cx={props.x} cy={props.y} r={PORT_RADIUS} />
     );
   }
-
-  return (
-    <circle className={className} cx={props.x} cy={props.y} r={PORT_RADIUS} />
-  );
+  const focus = useContext(PortFocus);
+  return <g style={{opacity:"max(var(--port-min, 1), "+(focus[props.direction + props.port.id]??1)+")"}}>{glyph("nodePort portOutline")}{glyph(className)}</g>;
 }
 
-/** PortHandles for the shared graph view. */
-
-export function PortHandles(props: {
-  inputs: NodePort[];
-  outputs: NodePort[];
-  width: number;
-  height: number;
+/** Mount invisible hit areas at the same points as the SVG glyphs. */
+export function PortHandles({ entries, type }: {
+  entries: PositionedPort[];
+  type: "target" | "source";
 }) {
-  const inputYValue = props.height / 2;
-  const outputYValue = props.height / 2;
-
-  return (
-    <>
-      {props.inputs.map((port) => (
-        <Handle
-          className="hiddenHandle"
-          title={port.id}
-          id={port.id}
-          key={port.id}
-          position={Position.Left}
-          style={centeredHandle(0, inputYValue)}
-          type="target"
-        />
-      ))}
-      {props.outputs.map((port) => (
-        <Handle
-          className="hiddenHandle"
-          title={port.id}
-          id={port.id}
-          key={port.id}
-          position={Position.Right}
-          style={centeredHandle(props.width, outputYValue)}
-          type="source"
-        />
-      ))}
-    </>
-  );
+  return entries.map(({port, handlePosition, x, y}) => (
+    <Handle key={port.id} className="hiddenHandle" title={port.id} id={port.id}
+      position={handlePosition} style={centeredHandle(x,y)} type={type} />
+  ));
 }

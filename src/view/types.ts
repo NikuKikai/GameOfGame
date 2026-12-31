@@ -1,7 +1,7 @@
 export type PortKind = "value" | "trigger" | "effect" | "pulse" | "index";
 export type NodePort = { id: string; kind: PortKind };
 export type OperatorType =
-  "multiply" | "subtract" | "lessOrEqual" | "negate" | "add" | "div";
+  "multiply" | "subtract" | "lessOrEqual" | "greaterOrEqual" | "negate" | "add" | "div";
 export type FormalNodeData = {
   nodeId: string;
   label: string;

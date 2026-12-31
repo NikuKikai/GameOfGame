@@ -1,3 +1,12 @@
+import {Gallery,prefix} from "./view/Gallery";
+import { corner, corners, junction, resolveLink } from "./view/junction";
+import { Legend, Roster } from "./view/WorkspacePanels";
+import { body, regions, placement, place, type Region } from "./view/frames";
+import { HoverTip } from "./view/HoverTip";
+import { compactRoutes, physicalExample, removeUnusedSignals } from "./physicalExample";
+import { preparePermissions, idViews, emphasis, pinKey, type IdView } from "./activeRoutes";
+import { sideSocket, specialOutline } from "./view/geometry";
+import { centeredHandle, PortGlyph } from "./view/nodeViewUtils";
 import {
   memo,
   useEffect,
@@ -7,8 +16,11 @@ import {
   useContext,
   useRef,
 } from "react";
-import { Handle, Preview } from "./view/Socket";
+import { Handle, Preview, PortFocus } from "./view/Socket";
 import {
+  FiGlobe, FiInfo, FiEdit3,
+  FiEye,
+  FiEyeOff,
   FiLayers,
   FiGrid,
   FiBox,
@@ -35,8 +47,9 @@ import type { FormalNodeData, OperatorType } from "./view/types";
 import "./view/formal.css";
 const Resize = createContext<FormalNodeData["resize"]>(() => {});
 import {
-  ReactFlow,
+  ReactFlow, ConnectionMode,
   BaseEdge,
+  ViewportPortal,
   type EdgeProps,
   Background,
   Position,
@@ -51,50 +64,54 @@ import "@xyflow/react/dist/style.css";
 import {
   demo,
   validate,
+  blockPorts,
+  literalPort,
   ports,
   colors,
   mode,
   titles,
   type Block,
   type Graph,
+  type FrameSpace,
   type Kind,
 } from "./model";
+import { mergeConsumption, endfield, upgradeDamage, upgradeRelays, upgradeRoster, simplifyEndfield, arts, targetId } from "./endfield";
 import { Engine, type Passage } from "./runtime";
 
 type Dot = Passage & { start: number };
 /** Animate only traversed edges. The simulation clock never waits for SVG playback. */
 function RoutedEdge(props: EdgeProps) {
-  const { path, x, y, arrow, stem } = route(
+  const { path, arrow, tip, stem } = route(
     props,
     props.data?.lanes as Parameters<typeof route>[1],
   );
   const dots = (props.data?.dots ?? []) as Dot[];
   return (
     <>
+      <g className={props.selected ? "selectedWire" : undefined} data-tip={props.data?.hint as string}>
       <BaseEdge
         id={props.id}
         path={path}
-        labelX={x}
-        labelY={y}
-        label={props.label}
-        labelStyle={props.labelStyle}
-        labelBgStyle={props.labelBgStyle}
-
         style={props.style}
       />
       <path
         d={stem}
         stroke={props.style?.stroke}
-        strokeWidth={props.style?.strokeWidth}
+        style={{ strokeWidth: props.style?.strokeWidth }}
         opacity={props.style?.opacity}
         pointerEvents="none"
       />
       <path
         d={arrow}
+        style={{
+          transformOrigin: `${tip.x}px ${tip.y}px`,
+          scale: "var(--glyphScale, 1)",
+        }}
         fill={props.style?.stroke}
         opacity={props.style?.opacity}
         pointerEvents="none"
       />
+      </g>
       {dots.map((d) => (
         <MovingIndex key={d.start + ":" + d.event} dot={d} path={path} />
       ))}
@@ -131,9 +148,8 @@ type View = Node<{
   b: Block;
   value: string;
   progress: number;
-  folded: boolean;
   active: boolean;
-  dim: boolean;
+  focus?: Record<string, number>;
   inputs: string[];
   outputs: string[];
 }>;
@@ -143,7 +159,7 @@ function Card({ data, selected, id }: NodeProps<View>) {
   const update = useUpdateNodeInternals();
   const signature = JSON.stringify([inputs, outputs, value.length > 0]);
   useEffect(() => update(id), [id, signature, update]);
-  return <NodeShape data={data} selected={selected} id={id} />;
+  return <PortFocus.Provider value={data.focus ?? {}}><NodeShape data={data} selected={selected} id={id} /></PortFocus.Provider>;
 }
 /** Share the exact canvas shapes with the library. */
 function NodeShape({
@@ -151,7 +167,7 @@ function NodeShape({
   selected,
   id,
 }: Pick<NodeProps<View>, "data" | "selected" | "id">) {
-  const { b, value, progress, inputs, outputs, active, dim, folded } = data;
+  const { b, value, progress, inputs, outputs, active } = data;
   const resize = useContext(Resize);
   const operatorType: OperatorType | undefined = (
     {
@@ -159,7 +175,7 @@ function NodeShape({
       sub: "subtract",
       div: "div",
       add: "add",
-      le: "lessOrEqual",
+      le: b.comparison === "ge" ? "greaterOrEqual" : "lessOrEqual",
     } as Partial<Record<Kind, OperatorType>>
   )[b.k];
   const Shape = operatorType
@@ -176,7 +192,47 @@ function NodeShape({
           gate: BoxNode,
         } as Partial<Record<Kind, typeof BoxNode>>
       )[b.k];
-  if (!folded && ["sample", "tap", "register"].includes(b.k)) {
+  const diamond=junction(b);
+  const joint = diamond || ["sample", "tap", "register"].includes(b.k);
+  const shape = specialOutline(b.k);
+  const outlineStyle = { width: shape.width, height: shape.height, borderRadius: shape.radius };
+  /** Place a socket on the outline independently of its visible size. */
+  function socket(side: number, index: number, count: number) {
+    const point = sideSocket(shape, side ? "right" : "left", index, count, joint);
+    return centeredHandle(point.x, point.y);
+  }
+  /** Always draw the socket independently of its larger interaction target. */
+  function sockets(){
+    if(diamond){
+      const label=b.channel?({value:"数值",index:"索引",trigger:"信号",pulse:"携值信号",effect:"作用量"})[b.channel]:"待连接";
+      return corners.map(side=>{
+        const x=side==="left"?0:side==="right"?24:12;
+        const y=side==="top"?0:side==="bottom"?24:12;
+        return <span key={side}>
+          <i className="bidirectional" style={{left:x,top:y,opacity:"max(var(--port-min, 1), "+(data.focus?.["output"+side]??1)+")"}}/>
+          <Handle className="hiddenHandle" id={side} title={"双向"+label} type="source"
+            position={side as Position} style={centeredHandle(x,y)}/>
+        </span>;
+      });
+    }
+    return <>
+      <svg className="socketLayer" width={shape.width} height={shape.height}>
+        {[inputs,outputs].map((list,i)=>list.map((name,j)=>{
+          const point=sideSocket(shape,i?"right":"left",j,list.length,joint);
+          const kind=i?mode(name):name==="索引"?"index":
+            ["值","时长","范围"].includes(name)?"value":"trigger";
+          return <PortGlyph key={i+name} direction={i?"output":"input"} port={{id:name,kind}} {...point}/>;
+        }))}
+      </svg>
+      {[inputs,outputs].map((list,i)=>list.map((name,j)=>
+        <Handle className="hiddenHandle" key={i+name} id={name}
+          title={name}
+          type={i?"source":"target"} position={i?Position.Right:Position.Left}
+          style={socket(i,j,list.length)}/>
+      ))}
+    </>;
+  }
+  if (joint) {
     return (
       <div
         className={[
@@ -185,33 +241,23 @@ function NodeShape({
           b.k,
           selected ? "selected" : "",
           active ? "active" : "",
-          dim ? "dim" : "",
+
         ].join(" ")}
-        title={b.label}
+
+        style={outlineStyle}
       >
-        {[inputs, outputs].map((names, i) =>
-          names.map((name, j) => (
-            <Handle
-              key={i + name}
-              type={i ? "source" : "target"}
-              position={i ? Position.Right : Position.Left}
-              id={name}
-              title={name}
-              style={{
-                top: names.length === 1 ? "50%" : j === 0 ? "25%" : "75%",
-                backgroundColor: i
-                  ? colors[mode(name)]
-                  : name === "值"
-                    ? colors.value
-                    : colors.trigger,
-              }}
-            />
-          )),
+        {diamond && <svg width="24" height="24" className="diamond"><path d="M1 12 12 1 23 12 12 23Z"/></svg>}
+        {b.k==="register" && <b className="regLetter">R</b>}
+        {b.k === "sample" && (
+          <svg className="jointCorners" viewBox="0 0 26 22" aria-hidden="true">
+            <path d="M11 1H8A7 7 0 0 0 1 8V9 M15 1H18A7 7 0 0 1 25 8V9 M1 13V14A7 7 0 0 0 8 21H11 M25 13V14A7 7 0 0 1 18 21H15" />
+          </svg>
         )}
+        {sockets()}
       </div>
     );
   }
-  if (!folded && Shape) {
+  if (Shape) {
     const frames = value.replace(/f$/, "").split(" · ");
     const data: FormalNodeData = {
       nodeId: id,
@@ -270,14 +316,14 @@ function NodeShape({
           "formal",
           selected ? "selected" : "",
           active ? "active" : "",
-          dim ? "dim" : "",
+
         ].join(" ")}
       >
         <Shape data={data} />
       </div>
     );
   }
-  if (!folded) {
+  {
     const symbol = (
       {
         space: "◎",
@@ -294,10 +340,10 @@ function NodeShape({
           "formal",
           selected ? "selected" : "",
           active ? "active" : "",
-          dim ? "dim" : "",
+
         ].join(" ")}
       >
-        <div className={"compactNode special " + b.k} title={b.label}>
+        <div className={"compactNode special " + b.k} style={outlineStyle}>
           {b.k === "timer" ? (
             <div
               className="ring"
@@ -309,113 +355,27 @@ function NodeShape({
               <span>{value}</span>
             </div>
           ) : (
-            symbol
+            <span className="specialSymbol">{symbol}</span>
           )}
           <div className="externalLabel">
             {b.label}
             {b.k === "space" ? " · " + value : ""}
           </div>
-          {[inputs, outputs].map((list, i) =>
-            list.map((name, j) => (
-              <Handle
-                key={i + name}
-                id={name}
-                title={name}
-                position={i ? Position.Right : Position.Left}
-                type={i ? "source" : "target"}
-                style={{
-                  top: ((j + 1) * 100) / (list.length + 1) + "%",
-                  background:
-                    colors[
-                      i
-                        ? mode(name)
-                        : name === "索引"
-                          ? "index"
-                          : ["值", "时长", "范围"].includes(name)
-                            ? "value"
-                            : "trigger"
-                    ],
-                }}
-              />
-            )),
-          )}
+          {sockets()}
         </div>
       </div>
     );
   }
-  return (
-    <div
-      className={
-        "card " +
-        (folded ? "region" : b.k) +
-        " " +
-        (selected ? "selected " : "") +
-        (active ? "active " : "") +
-        (dim ? "dim" : "")
-      }
-    >
-      <small>{folded ? "区域" : titles[b.k]}</small>
-      <strong>{b.label}</strong>
-      {b.k === "timer" && !folded ? (
-        <div
-          className="ring"
-          style={{
-            background:
-              "conic-gradient(#55e0be " + progress * 360 + "deg,#344354 0)",
-          }}
-        >
-          <span>{value}</span>
-        </div>
-      ) : (
-        value && <b>{value}</b>
-      )}
-      <div className="pins">
-        {[inputs, outputs].map((list, i) => (
-          <div key={i}>
-            {list.map((name) => (
-              <div key={name} className="pin">
-                <Handle
-                  id={name}
-                  type={i ? "source" : "target"}
-                  position={i ? Position.Right : Position.Left}
-                  style={{
-                    background:
-                      colors[
-                        i
-                          ? mode(name)
-                          : name === "修改"
-                            ? "effect"
-                            : [
-                                  "值",
-                                  "左",
-                                  "右",
-                                  "条件",
-                                  "范围",
-                                  "时长",
-                                ].includes(name)
-                              ? "value"
-                              : "trigger"
-                      ],
-                  }}
-                />
-                {name}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 const groups: [string, Kind[]][] = [
-  ["输入与时序", ["input", "timeline", "timer", "gate"]],
-  ["状态与索引", ["state", "reference", "register", "tap", "signal"]],
+  ["输入与时序", ["input","relay", "timeline", "timer", "gate"]],
+  ["状态与索引", ["state", "reference", "register", "tap"]],
   ["数值运算", ["constant", "add", "sub", "mul", "div", "le"]],
   ["空间与作用", ["space", "sample", "effect"]],
   ["流程控制", ["split", "join", "source", "target"]],
 ];
 const fields: Partial<Record<Kind, string>> = {
-  state: "初始值",
+
   constant: "数值",
   space: "范围",
   timeline: "主触发帧",
@@ -430,8 +390,8 @@ const Thumbnail = memo(function Thumbnail({ kind }: { kind: Kind }) {
       {
         timeline: "6f",
         timer: "60f",
-        state: "100",
-        reference: "100",
+        state: "?",
+        reference: "?",
         constant: "1",
         register: "R",
         effect: "−",
@@ -448,8 +408,6 @@ const Thumbnail = memo(function Thumbnail({ kind }: { kind: Kind }) {
           outputs,
           value,
           active: false,
-          dim: false,
-          folded: false,
           progress: 0.68,
         }}
       />
@@ -493,18 +451,79 @@ const nodeTypes = {
       a.selected === b.selected &&
       a.data.b.label === b.data.b.label &&
       a.data.b.k === b.data.b.k &&
+      a.data.b.channel === b.data.b.channel &&
+      a.data.b.comparison === b.data.b.comparison &&
       a.data.value === b.data.value &&
       a.data.progress === b.data.progress &&
       a.data.active === b.data.active &&
-      a.data.dim === b.data.dim &&
-      a.data.folded === b.data.folded &&
+      a.data.focus === b.data.focus &&
       a.data.inputs.join("/") === b.data.inputs.join("/") &&
       a.data.outputs.join("/") === b.data.outputs.join("/"),
   ),
 };
 const grid: [number, number] = [16, 16];
 /** Keep transient drag coordinates local, including during simulation refreshes. */
-function Canvas({ nodes = [], onNodesChange, ...props }: ReactFlowProps<View>) {
+function Canvas({ nodes = [], onNodesChange, frames, layout, ...props }: ReactFlowProps<View> & {
+  frames?: FrameSpace[];
+  layout: (change: (graph: Graph) => void) => void;
+}) {
+  const flow = useReactFlow();
+  const [draft, setDraft] = useState<Region>();
+  const [editing, setEditing] = useState("");
+  /** Preview a frame gesture locally and commit once on release. */
+  function start(ev: React.PointerEvent, frame: Region, corner = "") {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    const handle = ev.currentTarget;
+    handle.setPointerCapture(ev.pointerId);
+    const origin = flow.screenToFlowPosition({x:ev.clientX, y:ev.clientY});
+    const members = nodes.filter(n => n.data.b.group === frame.name);
+    /** Move edges independently while keeping existing members inside. */
+    function resized(dx:number,dy:number):Region {
+      const r=frame.rect;
+      if(!corner) return {...frame,rect:{...r,x:r.x+dx,y:r.y+dy}};
+      const boxes=members.map(n=>body(n.data.b,sizes.get(n.id)));
+      const x=corner.includes("w")?Math.min(r.x+dx,r.x+r.width-48,...boxes.map(b=>b.x-2)):r.x;
+      const y=corner.includes("n")?Math.min(r.y+dy,r.y+r.height-48,...boxes.map(b=>b.y-2)):r.y;
+      const width=corner.includes("e")?Math.max(48,r.width+dx,...boxes.map(b=>b.x+b.width+2-x)):r.x+r.width-x;
+      const height=corner.includes("s")?Math.max(48,r.height+dy,...boxes.map(b=>b.y+b.height+2-y)):r.y+r.height-y;
+      return {...frame,rect:{x,y,width,height}};
+    }
+    /** Convert screen motion to graph coordinates at the current zoom. */
+    function move(event: PointerEvent) {
+      if (event.pointerId !== ev.pointerId) return;
+      const point = flow.screenToFlowPosition({x:event.clientX, y:event.clientY});
+      const dx = point.x-origin.x, dy = point.y-origin.y;
+      if (!corner) {
+        setPreview(new Map(members.map(n => [n.id, {x:n.position.x+dx, y:n.position.y+dy}])));
+      }
+      setDraft(resized(dx,dy));
+    }
+    /** Retain the final pointer position, including quick drags. */
+    function finish(event: PointerEvent) {
+      if (event.pointerId !== ev.pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      setPreview(new Map());
+      setDraft(undefined);
+      if (event.type === "pointercancel") return;
+      const point = flow.screenToFlowPosition({x:event.clientX, y:event.clientY});
+      const dx = point.x-origin.x, dy = point.y-origin.y;
+      if (!dx && !dy) return;
+      const next=base.map(f=>f.name===frame.name?resized(dx,dy):f);
+      const items=new Map(measuredNodes.map(n=>{
+        const box=body(n.data.b,n.measured);
+        if(!corner && n.data.b.group===frame.name){ box.x+=dx; box.y+=dy; }
+        return [n.id,box];
+      }));
+      if(!placement(next,items,frame.name).invalid.size)
+        layout(g=>{place(g,next,items,frame.name);});
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  }
   const [preview, setPreview] = useState<Map<string, XYPosition>>(
     () => new Map(),
   );
@@ -515,8 +534,14 @@ function Canvas({ nodes = [], onNodesChange, ...props }: ReactFlowProps<View>) {
     () => nodes.map((n) => ({ ...n, measured: sizes.get(n.id) })),
     [nodes, sizes],
   );
+  const base=regions(measuredNodes,frames);
+  const shown=base.map(f=>draft?.name===f.name?draft:f);
+  const items=new Map(measuredNodes.filter(n=>draft || preview.has(n.id)).map(n=>
+    [n.id,{...body(n.data.b,n.measured),...preview.get(n.id)}] as const));
+  const status=placement(shown,items,draft?.name);
   const visible = measuredNodes.map((n) => {
     const position = preview.get(n.id);
+    if(status.invalid.has(n.id)) return {...n, position:position??n.position,className:(n.className??"")+" invalidDrop"};
     return position ? { ...n, position, dragging: true } : n;
   });
   return (
@@ -545,25 +570,142 @@ function Canvas({ nodes = [], onNodesChange, ...props }: ReactFlowProps<View>) {
             }
             return next;
           });
-        const commit = changes.filter(
-          (c) =>
-            c.type === "select" ||
-            (c.type === "position" && !c.dragging && c.position),
-        );
+        const settled=moves.filter(m=>!m.dragging && m.position);
+        if(settled.length){
+          const moved=new Map(settled.map(m=>[m.id,{...body(nodes.find(n=>n.id===m.id)!.data.b,sizes.get(m.id)),...m.position!}] as const));
+          if(!placement(base,moved).invalid.size) layout(g=>{place(g,base,moved);});
+        }
+        const commit=changes.filter(c=>c.type==="select");
         if (commit.length) onNodesChange?.(commit);
       }}
-    />
+    >
+      {props.children}
+      <ViewportPortal>{groupFrames(status, shown, name=>nodes.some(n=>n.data.b.group===name), start, editing, setEditing, layout)}</ViewportPortal>
+    </ReactFlow>
   );
 }
-const key = "gameofgame.v3";
+/** Track measured bounds during drags without introducing parent nodes. */
+function groupFrames(status: ReturnType<typeof placement>, frames: Region[], nodesInGroup:(name:string)=>boolean,
+  start: (ev: React.PointerEvent, frame: Region, corner?: string) => void,
+  editing: string, setEditing: (name: string) => void,
+  layout: (change: (graph: Graph) => void) => void,
+) {
+  return frames.map(f => {
+    const {name,rect:r}=f;
+    return (
+      <div className={"graphFrame nodrag nopan nowheel"+(status.invalid.has(name)?" invalidDrop":status.hot.has(name)?" accepting":"")} key={name} style={{
+        left:r.x, top:r.y,width:r.width,height:r.height
+      }}>
+        {editing === name ?
+          <input className="frameName" aria-label="分组名称" defaultValue={name}
+            autoFocus onFocus={ev => ev.currentTarget.select()}
+            onKeyDown={ev => {
+              ev.stopPropagation();
+              if (ev.key === "Escape") ev.currentTarget.value = name;
+              if (["Enter","Escape"].includes(ev.key)) ev.currentTarget.blur();
+            }}
+            onBlur={ev => {
+              setEditing("");
+              const next = ev.currentTarget.value.trim();
+              if (!next || next === name) return;
+              layout(g => {
+                if (g.frames?.some(f=>f.name===next) || g.blocks.some(n => n.group === next)) throw Error("已有同名分组");
+                for (const n of g.blocks) if (n.group === name) n.group = next;
+                for (const frame of g.frames ?? []) if (frame.name === name) frame.name = next;
+              });
+            }} /> :
+          <span className="frameName" data-tip="点击重命名" onClick={() => setEditing(name)}>{name}</span>}
+        {!nodesInGroup(name) && <button className="emptyFrame" aria-label="删除空分组" onClick={()=>layout(g=>{g.frames=g.frames?.filter(a=>a.name!==name);})}>×</button>}
+        {["n","s","e","w","nw","ne","sw","se"].map(dir =>
+          <i key={dir} className={"frameGrip " + dir}
+            onPointerDown={ev => start(ev, f, dir.length === 2 ? dir : "")} />
+        )}
+      </div>
+    );
+  });
+}
+/** Follow the training target while the selected operator changes. */
+function TargetPanel({ engine: e }: { engine: Engine }) {
+  const val = (id: string) => e.state.get(id)?.get(targetId) ?? 0;
+  const active = e.g.blocks.filter(
+    (b) => b.k === "timer" && e.remaining(b.id, targetId) > 0,
+  );
+  return (
+    <div className="panel targetStats">
+      <h3>
+        训练目标<small>生命 {+val("生命").toFixed(1)}</small>
+      </h3>
+      <div>
+        {e.state.has("附着") && <>附着{" "}
+        <b>
+          {val("层数") ? arts[val("附着") - 1] + " × " + val("层数") : "无"}
+        </b></>}
+        　破防 <b>{val("破防")}</b>　失衡 <b>{val("失衡值")}</b>
+      </div>
+      {active.map((b) => (
+        <div key={b.id}>
+          {b.label}
+          {b.id === "腐蚀" ? " −" + Math.round(val("减抗") * 100) + "%" : ""}
+          <small>{(e.remaining(b.id, targetId) / 30).toFixed(1)} s</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+const key = prefix;
 /** Load the last valid design, with a safe example fallback. */
-function load() {
+function load(slot: string, fallback: () => Graph) {
   try {
-    const g = JSON.parse(localStorage.getItem(key) ?? "null");
+    const g = JSON.parse(localStorage.getItem(slot) ?? "null");
     validate(g);
-    return g as Graph;
+    const original=localStorage.getItem(slot);
+    if (slot===key+".physical" && removeUnusedSignals(g)) {
+      if(original && !localStorage.getItem(slot+".beforeCleanup")) localStorage.setItem(slot+".beforeCleanup",original);
+      localStorage.setItem(slot,JSON.stringify(g));
+    }
+    if (slot === key + ".endfield" || slot === key + ".physical") {
+      const copy = structuredClone(g);
+      const updated=upgradeDamage(copy);
+      const merged=mergeConsumption(copy);
+      if ((slot===key+".physical" && compactRoutes(copy)) || merged || updated) {
+        validate(copy);
+        if (!localStorage.getItem(slot + ".beforeBundles"))
+          localStorage.setItem(slot + ".beforeDamage", JSON.stringify(g));
+        localStorage.setItem(slot,JSON.stringify(copy));
+        if (copy.permissions === "explicit") return copy as Graph;
+        return preparePermissions(upgradeLayout(copy,slot));
+      }
+    }
+    if (g.permissions === "explicit") return g as Graph;
+    if (slot.endsWith(".beforeInline")) return preparePermissions(g);
+    const backup = slot + ".beforePermissions";
+    if (!localStorage.getItem(backup)) localStorage.setItem(backup, JSON.stringify(g));
+    const graph = preparePermissions(slot === key + ".endfield" || slot === key + ".physical" ? upgradeLayout(g, slot) : g);
+    validate(graph);
+    localStorage.setItem(slot,JSON.stringify(graph));
+    return graph;
   } catch {
-    return demo();
+    return preparePermissions(fallback());
+  }
+}
+/** Back up the initial layout before saving a validated, simplified copy. */
+function upgradeLayout(g: Graph, slot: string) {
+  try {
+    const copy = structuredClone(g);
+    if (slot === key + ".endfield") simplifyEndfield(copy);
+    const relays = upgradeRelays(copy);
+    const updated = upgradeRoster(copy) || relays;
+    if (!updated && copy.wires.length === g.wires.length) return g;
+    validate(copy);
+    const backup = key + ".beforeInline";
+    if (copy.wires.length !== g.wires.length && !localStorage.getItem(backup))
+      localStorage.setItem(backup, JSON.stringify(g));
+    if (updated && !localStorage.getItem(slot + ".beforeStats"))
+      localStorage.setItem(slot + ".beforeStats", JSON.stringify(g));
+    localStorage.setItem(slot, JSON.stringify(copy));
+    return copy;
+  } catch {
+    return g;
   }
 }
 /** Save only the static model. */
@@ -578,47 +720,77 @@ function download(g: Graph) {
 }
 /** Edit one shared model and inspect its independent execution contexts. */
 export default function App() {
-  const [e, set] = useState(() => new Engine(load())),
+  const [slot, setSlot] = useState(key + ".physical");
+  const [e, set] = useState(() => new Engine(load(slot, physicalExample))),
     g = e.g;
-  const [unit, U] = useState(g.units[0].id),
-    [layer, L] = useState(""),
-    [sel, S] = useState(""),
+  const [simulation, simulate] = useState(false);
+  const [popup, showPopup] = useState<"language"|"info"|null>(null);
+  const [globalFocus,setOverview]=useState(false);
+  const overview=globalFocus || !g.units.length;
+  const deletion=useRef<HTMLDialogElement>(null);
+  const [unit, U] = useState(g.units[0]?.id ?? 0),
+    [template, L] = useState(""),
+    [editView, setView] = useState<IdView>("all"),
     [multi, M] = useState<string[]>([]);
+  const sel = multi.length === 1 ? multi[0] : "";
+  /** Keep inspector focus and graph selection in a single state. */
+  function S(id: string) {
+    M(id ? [id] : []);
+  }
   const [playing, P] = useState(false),
     [, refresh] = useState(0),
     [msg, note] = useState("");
-  const [zoom, Z] = useState(1),
-    [fold, F] = useState<string[]>([]);
+  const themed =
+    g.units.some(u => u.id === targetId) &&
+    g.blocks.some((b) => b.id === "破防");
   const flow = useReactFlow();
   const panel = useRef<HTMLElement>(null);
   /** Fit explicit layout bounds even before React Flow measures custom nodes. */
   function fitLayout(blocks: Block[]) {
-    if (!blocks.length) return;
+    if (!blocks.length) {
+      adjustDetail({zoom:1});
+      void flow.setViewport({x:0,y:0,zoom:1});
+      return;
+    }
     const x = Math.min(...blocks.map((b) => b.x)),
       y = Math.min(...blocks.map((b) => b.y));
     const host = panel.current;
     if (!host) return;
+    const left=host.parentElement?.querySelector(".library")?.clientWidth ?? 0;
+    const right=host.parentElement?.querySelector(".inspector")?.getBoundingClientRect().width ?? 0;
     const width =
       Math.max(
         ...blocks.map(
-          (b) => b.x + Math.max(110, 96 + 16 * (b.beats?.length ?? 0)),
+          (b) =>
+            b.x +
+            Math.max(110, 96 + 16 * (b.beats?.length ?? 0)),
         ),
       ) - x;
     const height = Math.max(...blocks.map((b) => b.y + 110)) - y;
     const zoom = Math.max(
-      0.15,
+      0.05,
       Math.min(
         1.5,
-        (host.clientWidth - 60) / width,
+        (host.clientWidth - left - right - 60) / width,
         (host.clientHeight - 80) / height,
       ),
     );
+    adjustDetail({ zoom });
     void flow.setViewport({
-      x: (host.clientWidth - width * zoom) / 2 - x * zoom,
+      x: (host.clientWidth + left - right - width * zoom) / 2 - x * zoom,
       y: (host.clientHeight - height * zoom) / 2 - y * zoom,
       zoom,
     });
-    Z(zoom);
+  }
+  /** Update label scale without re-rendering the graph during zoom. */
+  function adjustDetail({zoom}: {zoom:number}) {
+    const host = panel.current;
+    if (!host) return;
+    // Limit compensation at extreme zoom so adjacent ports stay distinguishable.
+    host.style.setProperty("--glyphScale", String(Math.min(2.5, 0.8 / zoom)));
+    host.style.setProperty("--labelScale", String(1 / zoom));
+    host.style.setProperty("--labelOpacity", String(Math.min(1, Math.max(0.2, 1.3 - zoom * 0.65))));
+    host.style.setProperty("--pixel", 1 / zoom + "px");
   }
   const layoutBlocks = useRef(g.blocks);
   layoutBlocks.current = g.blocks;
@@ -645,7 +817,9 @@ export default function App() {
   );
   const [snap, setSnap] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const u = e.unit(unit),
+  const u = g.units.find(a=>a.id===unit),
+    layer = simulation ? overview ? "" : u?.layer : template,
+    view = simulation ? "all" : editView,
     l = g.layers.find((l) => l.name === layer),
     b = g.blocks.find((b) => b.id === sel),
     w = g.wires.find((w) => w.id === sel);
@@ -655,7 +829,7 @@ export default function App() {
   });
   if (animation.current.engine !== e)
     animation.current = { engine: e, dots: [] };
-  const inputsForUnit = e.inputs(unit);
+  const inputsForUnit = overview ? [] : e.inputs(unit);
   /** Use the same template filter for on-canvas actions and the input panel. */
   function fire(id: string) {
     if (inputsForUnit.some((a) => a.id === id)) run(() => e.fire(id, unit));
@@ -690,6 +864,7 @@ export default function App() {
     run(() => {
       const d = structuredClone(g);
       fn(d);
+
       validate(d);
       if (!layout) {
         P(false);
@@ -697,29 +872,35 @@ export default function App() {
       } else {
         e.g = d;
       }
-      if (!d.units.some((x) => x.id === unit)) U(d.units[0].id);
-      if (!d.layers.some((x) => x.name === layer)) L("");
-      localStorage.setItem(key, JSON.stringify(d));
+      if (!d.units.some((x) => x.id === unit)) U(d.units[0]?.id ?? 0);
+      if (!d.layers.some((x) => x.name === template)) L("");
+      localStorage.setItem(slot, JSON.stringify(d));
     });
   }
   /** Replace the document after validation. */
-  function replace(d: Graph) {
+  function replace(d: Graph, nextSlot = key + ".import") {
     validate(d);
-    edit((x) => Object.assign(x, d));
+    preparePermissions(d);
+    const engine = new Engine(d);
+    if (nextSlot === key + ".import")
+      localStorage.setItem(nextSlot, JSON.stringify(d));
+    setOverview(false);
+    setSlot(nextSlot);
+    P(false);
+    set(engine);
+    setMenu(null);
     S("");
-    M([]);
-    F([]);
     L("");
-    U(d.units[0].id);
+    U(d.units[0]?.id ?? 0);
 
     requestAnimationFrame(() => fitLayout(d.blocks));
   }
   /** Stop the interval whenever playback or the model changes. */
   useEffect(() => {
-    if (!playing) return;
+    if (!simulation || !playing) return;
     const t = setInterval(() => run(() => e.step()), 1000 / 30);
     return () => clearInterval(t);
-  }, [playing, e]);
+  }, [simulation, playing, e]);
   /** Update a selected node without losing its connections. */
   function patch(p: Partial<Block>) {
     edit((d) =>
@@ -729,59 +910,82 @@ export default function App() {
       ),
     );
   }
-  /** Return the visible representative of a collapsed region. */
-  function rep(x: Block) {
-    return x.group && (fold.includes(x.group) || zoom < 0.38)
-      ? "group:" + x.group
-      : x.id;
+  const fixedConnected = b && g.wires.some(w => w.b === b.id && w.port === literalPort(b.k));
+  const views = useMemo(() => l ? idViews(g, l) : null, [g, l]);
+  const focus = useMemo(() => {
+    const result = new Map<string,Record<string,number>>();
+    if (views) for (const node of g.blocks) {
+      const pins: Record<string,number> = {};
+      blockPorts(node).forEach((names,i) => {
+        const side = i ? "output" : "input";
+        for (const name of names) pins[side+name] = emphasis(views,view,"ports",pinKey(node.id,side,name));
+      });
+      if(junction(node)) {
+        for(const side of corners) pins["output"+side]=0.1;
+        for(const wire of g.wires){
+          const source=wire.a===node.id;
+          if(!source && wire.b!==node.id)continue;
+          const side=corner(node,e.block(source?wire.b:wire.a),source?wire.start:wire.end);
+          pins["output"+side]=Math.max(pins["output"+side],emphasis(views,view,"wires",wire.id));
+        }
+      }
+      result.set(node.id,pins);
+    }
+    return result;
+  }, [g, views, view]);
+
+  /** Describe static participation separately from the template permission. */
+  function participation(group: "wires" | "bodies", id: string) {
+    if (!views) return "全局结构";
+    const own = views.use[group].has(id), remote = views.receive[group].has(id);
+    const where = own && remote ? "使用及接收" : own ? "使用" : "接收";
+    if (!own && !remote) return "未启用";
+    return (emphasis(views,view,group,id) === 1 ? "启用 · " : "其他视图 · ") + where;
   }
-  const byId = (id: string) => rep(e.block(id));
-  const hidden = (id: string) => !!l?.off.includes(id);
+  const wireTypes = {index:"角色索引",value:"数值",trigger:"信号",effect:"作用量",pulse:"携值信号"};
   const edges = g.wires
-    .filter((x) => byId(x.a) !== byId(x.b) || byId(x.a) === x.a)
     .map((x) => {
       const color = colors[mode(x.out)];
       return {
         id: x.id,
         type: "routed",
-        data: { dots: animation.current.dots.filter((d) => d.wire === x.id) },
+        selected: x.id === sel,
+        zIndex: x.id === sel ? 1 : 0,
+        data: {
+          hint: [
+            "类型\t" + wireTypes[mode(x.out)],
+            "来源\t" + (e.block(x.a).label || titles[e.block(x.a).k]) + " · " + x.out,
+            "目的地\t" + (e.block(x.b).label || titles[e.block(x.b).k]) + " · " + x.port,
+            "视图\t" + participation("wires",x.id),
+            ...(l ? ["使用\t" + (l.off.includes(x.id) ? "关闭" : "启用"),
+              "接收\t" + (l.receiveOff?.includes(x.id) ? "关闭" : "启用")] : [])
+          ].join("\n"),
+          dots: simulation ? animation.current.dots.filter((d) => d.wire === x.id) : [],
+        },
 
-        source: byId(x.a),
-        target: byId(x.b),
-        sourceHandle: byId(x.a) === x.a ? x.out : x.id,
-        targetHandle: byId(x.b) === x.b ? x.port : x.id,
+        source: x.a,
+        target: x.b,
+        sourceHandle: junction(e.block(x.a))?corner(e.block(x.a),e.block(x.b),x.start):x.out,
+        targetHandle: junction(e.block(x.b))?corner(e.block(x.b),e.block(x.a),x.end):"in:"+x.port,
         style: {
           stroke: color,
-          opacity: hidden(x.id) ? 0.16 : 1,
-          strokeWidth: x.id === sel ? 4 : x.out === "修改" ? 3 : 1.7,
-          strokeDasharray: mode(x.out) === "trigger" ? "6 4" : undefined,
+          opacity: x.id === sel ? 1 : emphasis(views,view,"wires",x.id),
+          strokeWidth: `calc(${x.id === sel ? 2.4 : 1.4} * var(--pixel, 1px))`,
+          strokeDasharray: ["trigger","pulse"].includes(mode(x.out)) ? "calc(6 * var(--pixel, 1px)) calc(4 * var(--pixel, 1px))" : undefined,
         },
-        label:
-          x.id === sel && x.out !== "修改" ? x.out + " → " + x.port : undefined,
-        labelStyle: { fill: "#fff" },
-        labelBgStyle: { fill: "#293d50" },
       };
     });
   const nodes: View[] = [];
   for (const x of g.blocks) {
-    const id = rep(x),
-      folded = id !== x.id;
-    if (nodes.some((n) => n.id === id)) continue;
-    const [inputs, outputs] = folded
-      ? [
-          edges.filter((a) => a.target === id).map((a) => a.id),
-          edges.filter((a) => a.source === id).map((a) => a.id),
-        ]
-      : ports(x.k, x.beats);
-    const n = l ? (l.values[x.id] ?? x.n) : e.param(x, unit),
-      left = e.remaining(x.id, unit);
+    const id = x.id;
+    const [inputs, outputs] = blockPorts(x);
+    const n = l?.values[x.id] ?? x.n,
+      left = simulation && !overview ? e.remaining(x.id, unit) : 0;
 
-    const value = folded
-      ? ""
-      : x.k === "timer"
-        ? left + "f"
+    const display = x.k === "timer"
+        ? simulation ? overview ? "?" : left + "f" : n + "f"
         : x.k === "state" || x.k === "reference"
-          ? String(e.dictionary(x.id).get(unit))
+          ? simulation ? overview ? "?" : String(e.dictionary(x.id).get(unit) ?? "?") : l ? String(l.values[x.ref ?? x.id] ?? e.block(x.ref ?? x.id).n) : "?"
           : x.k === "constant"
             ? String(n)
             : x.k === "timeline"
@@ -797,21 +1001,33 @@ export default function App() {
                         ? "−"
                         : "+"
                   : "";
-    const related = g.wires.filter((a) => byId(a.a) === id || byId(a.b) === id);
+    const value = display + (x.fixed === undefined ? "" : x.fixed < 0 ? "(" + x.fixed + ")" : String(x.fixed));
+
     nodes.push({
       id,
       type: "card",
       position: { x: x.x, y: x.y },
-      selected: sel === id || multi.includes(id),
+      selected: multi.includes(id),
+      style: { "--port-min": simulation ? 0 : 1, "--body-focus": emphasis(views,view,"bodies",id) } as React.CSSProperties,
+      domAttributes: {
+        "data-tip": [
+          "类型\t" + (x.k === "le" ? "比较" : titles[x.k]),
+          "名称\t" + (x.label || "未命名"),
+          "视图\t" + participation("bodies",id),
+          ...(views && (x.k === "timer" || x.k === "state") &&
+            outputs.some(name => focus.get(id)?.["output"+name] === 1) &&
+            emphasis(views,view,"bodies",id) !== 1 ? ["端口\t仅读取"] : []),
+        ].join("\n"),
+      } as View["domAttributes"],
+      className: x.hideLabel ? "hideNodeLabel" : undefined,
       data: {
-        b: folded ? { ...x, label: x.group! } : x,
+        b: x,
         value,
         progress: Math.min(1, left / Math.max(1, n)),
         inputs,
         outputs,
-        folded,
-        active: e.log.some((t) => t.node === x.id && t.frame === e.frame),
-        dim: related.length > 0 && related.every((a) => hidden(a.id)),
+        active: simulation && e.log.some((t) => t.node === x.id && t.frame === e.frame),
+        focus: focus.get(id),
       },
     });
   }
@@ -823,10 +1039,20 @@ export default function App() {
       d.layers.push(
         l
           ? { ...structuredClone(l), name }
-          : { name, values: {}, off: g.wires.map((a) => a.id) },
+          : { name, values: {}, receiveOff: g.wires.map(a => a.id), off: g.wires.map((a) => a.id) },
       ),
     );
     L(name);
+  }
+  const associated=g.units.filter(a=>a.layer===template).length;
+  /** Keep the shared graph and discard only the selected template and its instances. */
+  function deleteTemplate(){
+    if(!l || !template || simulation)return;
+    edit(d=>{
+      d.layers=d.layers.filter(a=>a.name!==template);
+      d.units=d.units.filter(a=>a.layer!==template);
+    });
+    deletion.current?.close();
   }
   /** Delete a selected graph element and remove stale references. */
   function remove() {
@@ -835,25 +1061,32 @@ export default function App() {
       d.wires = d.wires.filter((a) => ![a.id, a.a, a.b].includes(sel));
       for (const layer of d.layers) {
         delete layer.values[sel];
+        if (layer.receiveOff) layer.receiveOff = layer.receiveOff.filter(i => d.wires.some(a => a.id === i));
         layer.off = layer.off.filter((i) => d.wires.some((a) => a.id === i));
       }
     });
     S("");
   }
   /** Toggle a route in the selected role. */
-  function toggle(id: string) {
+  function toggle(id: string, side: IdView = view) {
     if (!l) return;
     edit((d) => {
-      const a = d.layers.find((a) => a.name === layer)!;
-      a.off = a.off.includes(id)
-        ? a.off.filter((i) => i !== id)
-        : [...a.off, id];
+      const a = d.layers.find(a => a.name === layer)!;
+      const enable = (side === "receive" || a.off.includes(id)) &&
+        (side === "use" || !!a.receiveOff?.includes(id));
+      for (const field of ["off","receiveOff"] as const) {
+        if (side !== "all" && (side === "use") !== (field === "off")) continue;
+        const off = new Set(a[field]);
+        if (enable) off.delete(id);
+        else off.add(id);
+        a[field] = [...off];
+      }
     });
   }
   /** Insert a detached operator at the viewport center. */
-  function add(k: Kind) {
+  function add(k: Kind, at?: XYPosition) {
     const id = crypto.randomUUID(),
-      p = flow.screenToFlowPosition({ x: innerWidth / 2, y: innerHeight / 2 });
+      p = at ?? flow.screenToFlowPosition({ x: innerWidth / 2, y: innerHeight / 2 });
     const ref =
       k === "reference"
         ? b?.k === "state"
@@ -861,7 +1094,7 @@ export default function App() {
           : g.blocks.find((x) => x.k === "state")
         : undefined;
     if (k === "reference" && !ref) return note("请先创建状态");
-    edit((d) =>
+    edit((d) => {
       d.blocks.push({
         id,
         k,
@@ -869,12 +1102,16 @@ export default function App() {
         ref: ref?.id,
         ...p,
         n: 1,
-      }),
-    );
-    S(id);
+      });
+      const box=body(d.blocks.at(-1)!);
+      if(at){box.x-=box.width/2;box.y-=box.height/2;}
+      if(!place(d,regions(flow.getNodes() as View[],g.frames),new Map([[id,box]]))) throw Error("节点跨越分组边界");
+      S(id);
+    });
   }
   return (
-    <main>
+    <main className={simulation?"simulation":"editing"}>
+      <HoverTip />
       <header>
         <strong>
           <FiLayers /> Game of Game
@@ -900,48 +1137,63 @@ export default function App() {
             }}
           />
         </label>
-        <button onClick={() => confirm("替换当前图？") && replace(demo())}>
-          示例
-        </button>
-        <div className="snapGroup">
+        {!simulation && l && <div className="idViews" role="group" aria-label="图层权限">
+          {(["all","use","receive"] as const).map(id =>
+            <button key={id} aria-pressed={view === id} onClick={() => setView(id)}
+              data-tip={{all:"使用与接收的并集，双击同时开关", use:"作为发起者允许使用的连线",receive:"允许接收其他发起者作用的连线"}[id]}>
+              {{all:"全部",use:"使用",receive:"接收"}[id]}
+            </button>)}
+        </div>}
+        {!simulation && <div className="snapGroup">
           <button
             aria-pressed={snap}
             onClick={() => setSnap(!snap)}
-            title="网格吸附"
+            data-tip="网格吸附"
           >
             <FiGrid />
             吸附
           </button>
-        </div>
+        </div>}
         <span className="grow" />
         {msg && (
           <div className="error" role="alert" onClick={() => note("")}>
             {msg}
           </div>
         )}
-        <b>{e.frame} f</b>
+        <div className="modeSwitch idViews" role="group" aria-label="工作模式">
+          {[false,true].map(on=><button key={String(on)} aria-pressed={simulation===on}
+            onClick={()=>{
+              if(on===simulation)return;
+              P(false);setMenu(null);showPopup(null);
+              animation.current.dots=[];
 
-        <button
-          title="重置模拟"
-          aria-label="重置模拟"
-          onClick={() => edit(() => {})}
-        >
-          <FiRotateCcw />
-        </button>
-        {[1, 6, 60].map((i) => (
-          <button key={i} onClick={() => run(() => e.step(i))}>
-            +{i}
-          </button>
-        ))}
-        <button
-          aria-label={playing ? "暂停" : "播放"}
-          aria-pressed={playing}
-          onClick={() => P(!playing)}
-        >
-          {playing ? <FiPause /> : <FiPlay />} 30 fps
-        </button>
+              simulate(on);
+            }}>{on?<FiActivity/>:<FiEdit3/>}{on?"模拟运行":"编辑模板"}</button>)}
+        </div>
+        <div className="topTools" onBlur={ev=>{if(!ev.currentTarget.contains(ev.relatedTarget))showPopup(null);}}
+          onKeyDown={ev=>{if(ev.key==="Escape")showPopup(null);}}>
+          <Legend/>
+          <button aria-label="语言" data-tip="语言" aria-expanded={popup==="language"}
+            onClick={()=>showPopup(popup==="language"?null:"language")}><FiGlobe/></button>
+          <button aria-label="信息" data-tip="信息" aria-expanded={popup==="info"}
+            onClick={()=>showPopup(popup==="info"?null:"info")}><FiInfo/></button>
+          {popup==="language" && <div className="toolPopover">✓ 简体中文</div>}
+          {popup==="info" && <div className="toolPopover authorInfo" role="dialog" aria-label="作者信息">
+            <img src="./profile/avatar.webp" width="60" height="60" alt="肉機械"/>
+            <div><b>肉機械</b> <small>NikuKikai</small>
+              <a href="mailto:nikukikai@gmail.com">nikukikai@gmail.com</a>
+            </div>
+            <nav><a href="https://nikukikai.art/" target="_blank" rel="noreferrer">个人主页 ↗</a>
+              <a href="https://x.com/NikuKikai" target="_blank" rel="noreferrer">X / Twitter ↗</a></nav>
+          </div>}
+        </div>
       </header>
-      <aside className="library">
+      {!simulation && <aside className="library">
+        <Gallery key={slot} slot={slot} open={(next,created)=>run(()=>{
+          const fallback=next===key+".physical"?physicalExample:next===key+".endfield"?endfield:
+            next===key+".combat"?demo:()=>{throw Error("图无法加载，已保留原存档");};
+          replace(created??load(next,fallback),next);
+        })}/>
         <div className="panel">
           <h3>
             <FiLayers />
@@ -949,12 +1201,20 @@ export default function App() {
             <button
               className="tool"
               onClick={newLayer}
-              title={l ? "复制模板" : "新建模板"}
+              data-tip={l ? "复制模板" : "新建模板"}
               aria-label={l ? "复制模板" : "新建模板"}
             >
               {l ? <FiCopy /> : <FiPlus />}
             </button>
+            <button className="tool" aria-label="删除模板" disabled={!l} data-tip={l?"删除模板":undefined}
+              onClick={()=>deletion.current?.showModal()}><FiTrash2/></button>
           </h3>
+          <dialog className="galleryDialog" ref={deletion}>
+            <h3>删除模板</h3>
+            <p>确定删除「{template}」吗？{associated>0 && "将同时删除 "+associated+" 个关联实例。"}此操作无法撤销。</p>
+            <footer><button autoFocus onClick={()=>deletion.current?.close()}>取消</button>
+              <button className="danger" onClick={deleteTemplate}>删除</button></footer>
+          </dialog>
           <div className="list">
             {["", ...g.layers.map((a) => a.name)].map((a) => (
               <button
@@ -963,8 +1223,7 @@ export default function App() {
                 aria-pressed={layer === a}
                 onClick={() => {
                   L(a);
-                  const m = g.units.find((x) => x.layer === a);
-                  if (m) U(m.id);
+
                 }}
               >
                 {a ? <FiBox /> : <FiGrid />}
@@ -990,8 +1249,9 @@ export default function App() {
                     {kinds.map((k) => (
                       <button
                         key={k}
+                        draggable onDragStart={ev=>{ev.dataTransfer.setData("application/x-game-node",k);ev.dataTransfer.effectAllowed="copy";}}
                         onClick={() => add(k)}
-                        title={"添加" + titles[k]}
+                        data-tip={"添加" + titles[k]}
                       >
                         <Thumbnail kind={k} />
                         {titles[k]}
@@ -1001,87 +1261,54 @@ export default function App() {
                 </details>
               ))}
             </Preview.Provider>
-            <details>
-              <summary>
-                <FiChevronRight />
-                连线图例
-              </summary>
-              {Object.entries(colors).map(([k, c], i) => (
-                <div className="legend" key={k}>
-                  <i
-                    style={{
-                      borderColor: c,
-                      borderStyle: k === "trigger" ? "dashed" : "solid",
-                    }}
-                  />
-                  {["角色索引", "数值", "信号", "作用量", "携值信号"][i]}
-                </div>
-              ))}
-            </details>
           </div>
         </div>
-      </aside>
-      <section ref={panel}>
+      </aside>}
+      <section ref={panel} onDragOver={ev=>{ev.preventDefault();ev.dataTransfer.dropEffect="copy";}}
+        onDrop={ev=>{
+          ev.preventDefault();
+          if(simulation) return;
+          const k=ev.dataTransfer.getData("application/x-game-node") as Kind;
+          if(Object.hasOwn(titles,k)) add(k,flow.screenToFlowPosition({x:ev.clientX,y:ev.clientY}));
+        }}>
         <Resize.Provider value={resizeTimeline}>
           <Canvas
+            frames={g.frames}
+            layout={change => {if(!simulation) edit(change, true);}}
             proOptions={{ hideAttribution: true }}
             snapToGrid={snap}
             onNodeContextMenu={(ev, x) => {
-              if (x.data.b.k !== "effect" || x.data.folded) return;
+              if (simulation || x.data.b.k !== "effect") return;
               ev.preventDefault();
               S(x.id);
               setMenu({ x: ev.clientX, y: ev.clientY });
             }}
+            edgesReconnectable={false} nodesDraggable={!simulation} nodesConnectable={!simulation}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            onInit={() => requestAnimationFrame(() => fitLayout(g.blocks))}
-            minZoom={0.15}
+            onInit={() =>
+              requestAnimationFrame(() => fitLayout(layoutBlocks.current))
+            }
+            minZoom={themed ? 0.05 : 0.15}
             deleteKeyCode={null}
-            onMoveEnd={(_, v) => Z(v.zoom)}
+            onViewportChange={adjustDetail}
+            onNodeDragStart={(ev, node) => {
+              if (!ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !multi.includes(node.id))
+                S(node.id);
+            }}
+            multiSelectionKeyCode={["Shift", "Control", "Meta"]}
+            selectionKeyCode="Shift"
             onNodeClick={(ev, x) => {
               setMenu(null);
-              if (ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
-              S(x.id);
-              M([]);
+              if (!ev.shiftKey && !ev.ctrlKey && !ev.metaKey) S(x.id);
             }}
-            onSelectionEnd={() =>
-              setTimeout(
-                () =>
-                  M(
-                    flow
-                      .getNodes()
-                      .filter((n) => n.selected)
-                      .map((n) => n.id),
-                  ),
-                0,
-              )
-            }
             onNodesChange={(changes) => {
-              const moves = changes.filter(
-                (a) => a.type === "position" && a.position,
-              );
-              if (moves.length)
-                edit((d) => {
-                  for (const m of moves)
-                    if (m.type === "position" && m.position) {
-                      const list = d.blocks.filter((a) => rep(a) === m.id),
-                        first = list[0];
-                      if (first) {
-                        const dx = m.position.x - first.x,
-                          dy = m.position.y - first.y;
-                        list.forEach((a) => {
-                          a.x += dx;
-                          a.y += dy;
-                        });
-                      }
-                    }
-                }, true);
               const selections = changes.filter((a) => a.type === "select");
               if (selections.length)
                 M((prev) => {
-                  const s = new Set(prev);
+                  const s = new Set(prev.filter(id => g.blocks.some(n => n.id === id)));
                   for (const a of selections)
                     if (a.type === "select") {
                       if (a.selected) s.add(a.id);
@@ -1091,39 +1318,30 @@ export default function App() {
                 });
             }}
             onNodeDoubleClick={(_, x) => {
-              if (x.data.folded) {
-                F(fold.filter((a) => a !== x.data.b.group));
-                flow.zoomTo(0.7);
-              } else if (x.data.b.k === "input") fire(x.id);
+              if (simulation && x.data.b.k === "input") fire(x.id);
             }}
             onPaneClick={() => {
               setMenu(null);
               S("");
-              M([]);
             }}
             onEdgeClick={(_, a) => {
               setMenu(null);
               S(a.id);
             }}
-            onEdgeDoubleClick={(_, a) => toggle(a.id)}
+            onEdgeDoubleClick={(_, a) => {if(!simulation) toggle(a.id);}}
+            connectionMode={ConnectionMode.Loose}
+            isValidConnection={a=>!!resolveLink({...a,sourceHandle:a.sourceHandle??null,targetHandle:a.targetHandle??null},id=>e.block(id))}
             onConnect={(a) =>
               edit((d) => {
-                if (
-                  a.source.startsWith("group:") ||
-                  a.target.startsWith("group:")
-                )
-                  throw Error("双击展开区域后再接线");
                 const id = crypto.randomUUID();
-                d.wires.push({
-                  id,
-                  a: a.source,
-                  b: a.target,
-                  out: a.sourceHandle!,
-                  port: a.targetHandle!,
-                });
+                const link=resolveLink(a,id=>e.block(id));
+                if(!link)throw Error("需要连接输出端口和输入端口");
+                d.wires.push({id,...link});
                 if (l)
-                  for (const x of d.layers)
-                    if (x.name !== layer) x.off.push(id);
+                  for (const x of d.layers) {
+                      if (x.name !== layer || view === "receive") x.off.push(id);
+                      if (x.name !== layer || view === "use") (x.receiveOff ??= []).push(id);
+                    }
               })
             }
           >
@@ -1149,53 +1367,45 @@ export default function App() {
         )}
       </section>
       <aside className="inspector">
+        {simulation && <>
         <div className="panel">
-          <h3>
-            <FiBox />
-            实例
-            <button
-              className="tool"
-              aria-label="添加实例"
-              title={"添加实例 · " + (layer || u.layer)}
-              onClick={() => {
-                const id = Math.max(...g.units.map((a) => a.id)) + 1;
-                const template = layer || u.layer;
-                edit((d) =>
-                  d.units.push({ id, layer: template, team: 1, position: 0 }),
-                );
-                U(id);
-                L(template);
-              }}
-            >
-              <FiPlus />
-            </button>
-          </h3>
-          <div className="list">
-            {g.units.map((a) => (
-              <button
-                key={a.id}
-                className="row"
-                aria-pressed={unit === a.id}
-                onClick={() => {
-                  U(a.id);
-                  L(a.layer);
-                }}
-              >
-                <small>#{a.id}</small>
-                <strong>{a.layer}</strong>
-                <span className="stats">
-                  {g.blocks
-                    .filter((n) => n.k === "state")
-                    .map((n) => (
-                      <span key={n.id}>
-                        {n.label} <b>{e.dictionary(n.id).get(a.id)}</b>
-                      </span>
-                    ))}
-                </span>
-              </button>
-            ))}
+          <h3><FiActivity/>模拟运行<small>{e.frame} f</small></h3>
+          <div className="simControls">
+
+
+        <button
+          data-tip="重置模拟"
+          aria-label="重置模拟"
+          onClick={() => edit(() => {})}
+        >
+          <FiRotateCcw />
+        </button>
+        {(themed ? [1, 30, 300] : [1, 6, 60]).map((i) => (
+          <button key={i} onClick={() => run(() => e.step(i))}>
+            +{i}
+          </button>
+        ))}
+        <button
+          aria-label={playing ? "暂停" : "播放"}
+          aria-pressed={playing}
+          onClick={() => P(!playing)}
+        >
+          {playing ? <FiPause /> : <FiPlay />} 30 fps
+        </button>
           </div>
         </div>
+        <Roster e={e} focus={overview?null:unit}
+          select={id=>{setOverview(id===null);if(id!==null) U(id);}}
+          spawn={name=>run(()=>{
+            const id=Math.max(0,...g.units.map(a=>a.id))+1;
+            const same=g.units.find(a=>a.layer===name);
+            e.addUnit({id,layer:name,team:same?.team??1,position:same?.position??0});
+            localStorage.setItem(slot,JSON.stringify(g));
+            setOverview(false);
+            U(id);
+          })}/>
+        {themed && <TargetPanel engine={e} />}
+        {!overview && u && <>
         <div className="panel">
           <h3>
             <FiSliders />
@@ -1240,42 +1450,66 @@ export default function App() {
             </div>
           </div>
         )}
-        {(b || w || multi.length > 1) && (
+        </>}
+        {b && <div className="panel">
+          <h3><FiCpu/>节点属性<small>{titles[b.k]}</small></h3>
+          <p>{b.label}</p>
+          {(b.k==="state" || b.k==="reference") && <div className="dictionary">
+            <div><span>实例 ID</span><span>模板</span><span>当前值</span></div>
+            {[...e.dictionary(b.id)].map(([id,v])=>
+              <div key={id} className={!overview && id===unit?"current":""}>
+                <span>#{id}</span><span>{e.unit(id).layer}</span><span>{+v.toFixed(3)}</span>
+              </div>)}
+          </div>}
+          {!overview && b.k==="timer" && <p>剩余 {e.remaining(b.id,unit)} 帧</p>}
+          {!overview && b.k==="constant" && <p>数值 {e.param(b,unit)}</p>}
+        </div>}
+        {w && <div className="panel"><h3>连线属性</h3>{e.block(w.a).label} · {w.out} → {e.block(w.b).label} · {w.port}</div>}
+        </>}
+        {!simulation && (
           <div className="panel properties">
             <h3>
               <FiCpu />
-              {b ? "节点属性" : w ? "连线属性" : "选区"}
-              {b && <small>{titles[b.k]}</small>}
+              {w ? "连线属性" : multi.length>1?"选区":"节点属性"}
+              {b && <small>{b.comparison === "ge" ? "≥" : titles[b.k]}</small>}
             </h3>
+            {!multi.length && <p className="emptyProperties">请选择节点查看属性</p>}
             {multi.length > 1 && (
               <button
                 onClick={() => {
                   const name = prompt("区域名");
                   if (name) {
-                    edit(
-                      (d) =>
-                        d.blocks
-                          .filter((a) => multi.includes(a.id))
-                          .forEach((a) => (a.group = name)),
-                      true,
-                    );
-                    F([...fold, name]);
+                    edit(d=>{
+                      const all=flow.getNodes() as View[];
+                      const existing=regions(all,d.frames);
+                      if(existing.some(f=>f.name===name)) throw Error("已有同名分组");
+                      const selected=all.filter(n=>multi.includes(n.id));
+                      const [frame]=regions(selected.map(n=>({...n,data:{b:{...n.data.b,group:name}}})));
+                      const items=new Map(all.map(n=>[n.id,body(n.data.b,n.measured)]));
+                      if(!place(d,[...existing,frame],items,name)) throw Error("分组重叠或边界穿过节点");
+                    },true);
                     M([]);
                   }
                 }}
               >
-                折叠所选 {multi.length} 节点
+                分组所选 {multi.length} 节点
               </button>
             )}
             {b && (
               <>
-                <label>
-                  名称
-                  <input
-                    value={b.label}
-                    onChange={(ev) => patch({ label: ev.target.value })}
-                  />
-                </label>
+                <div className="nameField">
+                  <label htmlFor="nodeName">名称</label>
+                  <input id="nodeName" value={b.label}
+                    onChange={(ev) => patch({ label: ev.target.value })} />
+                  <button className="tool" aria-label="显示节点标题"
+                    aria-pressed={!b.hideLabel}
+                    data-tip={b.hideLabel ? "显示标题" : "隐藏标题"}
+                    onClick={() => edit(d => {
+                      d.blocks.find(n => n.id === b.id)!.hideLabel = !b.hideLabel;
+                    }, true)}>
+                    {b.hideLabel ? <FiEyeOff /> : <FiEye />}
+                  </button>
+                </div>
                 {b.k === "reference" && (
                   <label>
                     共享状态
@@ -1298,6 +1532,44 @@ export default function App() {
                     </select>
                   </label>
                 )}
+                {b.k === "le" && (
+                  <label>
+                    比较方向
+                    <select value={b.comparison ?? "le"} onChange={ev => {
+                      const ge = ev.target.value === "ge";
+                      patch({comparison: ge ? "ge" : "le",
+                        label: ["≤","≥"].includes(b.label) ? (ge ? "≥" : "≤") : b.label});
+                    }}>
+                      <option value="le">≤ 小于等于</option>
+                      <option value="ge">≥ 大于等于</option>
+                    </select>
+                  </label>
+                )}
+                {literalPort(b.k) && (
+                  <label>
+                    {b.k === "le" ? "固定阈值" : b.k === "effect" ? "固定作用量" : "固定右值"}
+                    <input key={b.id} type="number" step="any"
+                      disabled={fixedConnected}
+                      placeholder={fixedConnected ? "已接线" : "留空使用端口"}
+                      defaultValue={b.fixed ?? ""}
+                      onChange={ev => {
+                        const input = ev.currentTarget;
+                        if (!input.validity.badInput)
+                          patch({fixed: input.value === "" ? undefined : input.valueAsNumber});
+                      }} />
+                  </label>
+                )}
+                {b.k==="state" && <>
+                  <label>{l ? l.name+" · 创建值" : "未指定时的创建值"}
+                    <Parameter kind="state" value={l ? l.values[b.id] ?? "" : b.n} placeholder={b.n}
+                      change={v=>edit(d=>{
+                        if(!l){d.blocks.find(n=>n.id===b.id)!.n=Number(v);return;}
+                        const values=d.layers.find(a=>a.name===layer)!.values;
+                        if(v==="") delete values[b.id]; else values[b.id]=Number(v);
+                      })}/>
+                  </label>
+                </>}
+
                 {fields[b.k] && (
                   <>
                     <label>
@@ -1349,11 +1621,7 @@ export default function App() {
                   </label>
                 )}
 
-                {b.group && (
-                  <button onClick={() => F([...fold, b.group!])}>
-                    折叠 {b.group}
-                  </button>
-                )}
+
                 <button className="danger" onClick={remove}>
                   <FiTrash2 />
                   删除节点
@@ -1366,26 +1634,14 @@ export default function App() {
                   {e.block(w.a).label} / {w.out} → {e.block(w.b).label} /{" "}
                   {w.port}
                 </p>
-                <button
-                  aria-pressed={w.local}
-                  onClick={() =>
-                    edit((d) => {
-                      d.wires.find((a) => a.id === sel)!.local = !w.local;
-                    })
-                  }
-                >
-                  跟随当前对象
-                </button>
-                {l && (
-                  <button
-                    aria-pressed={!hidden(w.id)}
-                    onClick={() => toggle(w.id)}
-                  >
-                    模板启用
-                  </button>
-                )}
-                {["trigger", "pulse"].includes(mode(w.out)) && (
-                  <button
+                {l && <>
+                  <button aria-pressed={!l.off.includes(w.id)}
+                    onClick={() => toggle(w.id,"use")}>使用</button>
+                  <button aria-pressed={!l.receiveOff?.includes(w.id)}
+                    onClick={() => toggle(w.id,"receive")}>接收</button>
+                </>}
+                {(["pulse","trigger"].includes(mode(w.out)) ? ["relay","tap"] as const : ["relay"] as const).map(kind => (
+                  <button key={kind}
                     onClick={() => {
                       const id = crypto.randomUUID();
                       edit((d) => {
@@ -1393,30 +1649,39 @@ export default function App() {
                           z = e.block(w.b);
                         d.blocks.push({
                           id,
-                          k: "tap",
-                          label: "索引",
+                          k: kind,
+                          label: titles[kind],
                           n: 0,
                           x: (a.x + z.x) / 2,
                           y: (a.y + z.y) / 2,
                         });
+                        const box=body(d.blocks.at(-1)!);
+                        if(!place(d,regions(flow.getNodes() as View[],g.frames),new Map([[id,box]])))
+                          throw Error("分接位置跨越分组边界");
+                        const nextId = crypto.randomUUID();
+                        for (const layer of d.layers) {
+                          if (layer.off.includes(w.id)) layer.off.push(nextId);
+                          if (layer.receiveOff?.includes(w.id)) layer.receiveOff.push(nextId);
+                        }
                         d.wires.push({
-                          id: crypto.randomUUID(),
+                          id: nextId,
                           a: id,
-                          out: "继续",
+                          out: ports(kind)[1][0],
                           b: w.b,
+                          end:w.end,
                           port: w.port,
                         });
                         Object.assign(
                           d.wires.find((x) => x.id === w.id)!,
-                          { b: id, port: "执行" },
+                          { b: id, end:undefined, port: ports(kind)[0][0] },
                         );
                       });
                       S(id);
                     }}
                   >
-                    插入 ID 分接点
+                    插入{titles[kind]}点
                   </button>
-                )}
+                ))}
                 <button className="danger" onClick={remove}>
                   <FiTrash2 />
                   删除连线

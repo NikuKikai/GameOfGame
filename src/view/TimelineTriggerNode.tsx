@@ -1,3 +1,4 @@
+import { boundary } from "./geometry";
 import { Handle } from "./Socket";
 import { Position, useStore } from "@xyflow/react";
 import { useState } from "react";
@@ -23,6 +24,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
   const ports = data.timelinePorts ?? [];
   const renderedPortCount = previewPortCount ?? ports.length;
   const timelineLayout = {
+    ...layout,
     width: Math.max(3, renderedPortCount + 2) * GRID,
     height: layout.height,
   };
@@ -79,7 +81,6 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
     <div
       className="compactNode timelineNode"
       style={{ width: timelineLayout.width }}
-      title={data.label}
     >
       <svg
         aria-hidden="true"
@@ -89,7 +90,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
         <rect
           className="timelineTriggerShape"
           height={timelineLayout.height}
-          rx="10"
+          rx={layout.radius}
           width={timelineLayout.width}
           x="0"
           y="0"
@@ -139,8 +140,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
                     kind: "trigger",
                   }
                 }
-                x={x}
-                y={timelineLayout.height}
+                {...boundary(timelineLayout, "bottom", x)}
               />
             </g>
           );
@@ -161,8 +161,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
                 <PortGlyph
                   direction="output"
                   port={{ id: `preview-${index}`, kind: "trigger" }}
-                  x={x}
-                  y={timelineLayout.height}
+                  {...boundary(timelineLayout, "bottom", x)}
                 />
               </g>
             );
@@ -189,7 +188,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
           position={Position.Bottom}
           style={centeredHandle(
             GRID * 1.5 + index * GRID,
-            timelineLayout.height,
+            boundary(timelineLayout, "bottom", GRID * 1.5 + index * GRID).y,
           )}
           type="source"
         />
@@ -197,7 +196,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
       <div
         className="nodrag timelineResizeHandle"
         onPointerDown={startTimelineResize}
-        title="Drag to add or remove timeline ports."
+        data-tip="拖动调整时间轴端口数量"
       />
     </div>
   );

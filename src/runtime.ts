@@ -1,4 +1,4 @@
-import { mode, validate, type Graph, type Unit, type Block } from "./model";
+import { mode, validate, type Graph, type Unit, type Block, type Wire } from "./model";
 type EventKey = { id: number };
 export type Context = {
   eventKey: EventKey;
@@ -63,6 +63,13 @@ export class Engine {
       if (b.k === "register") this.snapshots.set(b.id, new WeakMap());
     }
   }
+  /** Add an instance without resetting other dictionaries, active timers or the frame clock. */
+  addUnit(unit: Unit) {
+    const next={...this.g, units:[...this.g.units,unit]};
+    validate(next);
+    this.g.units=next.units;
+    for(const b of next.blocks) if(b.k==="state") this.dictionary(b.id).set(unit.id,this.param(b,unit.id));
+  }
   /** Return the same dictionary for every reference to a state. */
   dictionary(id: string) {
     const b = this.block(id);
@@ -79,13 +86,18 @@ export class Engine {
     this.record(w.id, c, key);
     return key;
   }
+  /** Permit an external effect only when both layers allow this traversal. */
+  permits(w: Wire, c: Context) {
+    if (this.layer(c.source).off.includes(w.id)) return false;
+    return c.current === c.source || !this.layer(c.current).receiveOff?.includes(w.id);
+  }
   /** Select a single enabled supplier. */
   incoming(b: Block, c: Context, p: string) {
     const matches = this.g.wires.filter(
       (w) =>
         w.b === b.id &&
         w.port === p &&
-        !this.layer(w.local ? c.current : c.source).off.includes(w.id),
+        this.permits(w, c),
     );
     if (matches.length > 1) throw Error("跨层输入冲突");
     return matches[0];
@@ -144,8 +156,9 @@ export class Engine {
     const b = this.block(id),
       n = this.param(b, c.current);
     const input = (port: string) =>
-      this.inputValue(b, c, port, 0, [...path, id]);
+      port === "右" && b.fixed !== undefined ? b.fixed : this.inputValue(b, c, port, 0, [...path, id]);
     switch (b.k) {
+      case "relay": return input(b.channel==="index"?"索引":"值");
       case "constant":
         return n;
       case "tap": {
@@ -188,7 +201,7 @@ export class Engine {
       case "sub":
         return input("左") - input("右");
       case "le":
-        return Number(input("左") <= input("右"));
+        return Number(b.comparison === "ge" ? input("左") >= input("右") : input("左") <= input("右"));
       case "div": {
         const r = input("右");
         if (!r) throw Error("除数为零");
@@ -238,7 +251,7 @@ export class Engine {
     return c;
   }
   /** Forward in explicit wire order; passive links never trigger work. */
-  emit(id: string, out: string, c: Context) {
+  emit(id: string, out: string, c: Context, origin=id) {
     if (++this.budget > 500) throw Error("同帧触发过多，请检查反馈或添加延迟");
     this.log.unshift({
       frame: this.frame,
@@ -251,14 +264,19 @@ export class Engine {
       if (
         w.a === id &&
         w.out === out &&
-        !this.layer(w.local ? c.current : c.source).off.includes(w.id)
+        this.permits(w, c)
       ) {
         if (mode(out) === "effect") {
+          if(this.block(w.b).k==="relay"){
+            this.record(w.id,c);
+            this.emit(w.b,"修改",c,origin);
+            continue;
+          }
           const actor = this.index(this.block(w.b), c);
           this.record(w.id, c, actor);
           const table = this.dictionary(w.b);
           const value = table.get(actor)!,
-            m = this.param(this.block(id), c.source);
+            m = this.param(this.block(origin), c.source);
           table.set(
             actor,
             m === 0
@@ -295,6 +313,9 @@ export class Engine {
         run,
       });
     switch (b.k) {
+      case "relay":
+        send(b.channel==="pulse"?"携值":"继续");
+        break;
       case "tap":
         send("继续", {
           ...c,
@@ -311,7 +332,7 @@ export class Engine {
         });
         break;
       case "register": {
-        this.snapshots.get(id)!.set(c.eventKey, val());
+        this.snapshots.get(id)!.set(c.eventKey, val("值", c.payload));
         send("完成");
         break;
       }
@@ -406,7 +427,7 @@ export class Engine {
         });
         break;
       case "effect": {
-        const v = val("值", c.payload);
+        const v = b.fixed ?? val("值", c.payload);
         send("修改", { ...c, payload: v });
         send("完成");
         send("携值", { ...c, ...this.identity(), parent: c, payload: v });

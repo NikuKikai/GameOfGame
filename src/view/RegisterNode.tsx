@@ -1,13 +1,5 @@
-import { Handle } from "./Socket";
 import type { FormalNodeData } from "./types";
-import {
-  PortGlyph,
-  centeredHandle,
-  inputPortSide,
-  nodeLayout,
-  outputPortSide,
-  positionPorts,
-} from "./nodeViewUtils";
+import { PortGlyph, PortHandles, nodeLayout, positionPorts, inputPortSide, outputPortSide } from "./nodeViewUtils";
 
 /** RegisterNode for the shared graph view. */
 
@@ -19,7 +11,7 @@ export function RegisterNode({ data }: { data: FormalNodeData }) {
   const outputPorts = positionPorts(data, data.outputs, layout, outputPortSide);
 
   return (
-    <div className="compactNode capsuleNode registerNode" title={data.label}>
+    <div className="compactNode capsuleNode registerNode">
       <svg
         aria-hidden="true"
         className="shapeSvg"
@@ -28,7 +20,7 @@ export function RegisterNode({ data }: { data: FormalNodeData }) {
         <rect
           className="registerShape"
           height={layout.height}
-          rx={layout.height / 2}
+          rx={layout.radius}
           width={layout.width}
         />
         <text
@@ -60,28 +52,8 @@ export function RegisterNode({ data }: { data: FormalNodeData }) {
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>
-      {inputPorts.map((entry) => (
-        <Handle
-          className="hiddenHandle"
-          title={entry.port.id}
-          id={entry.port.id}
-          key={entry.port.id}
-          position={entry.handlePosition}
-          style={centeredHandle(entry.x, entry.y)}
-          type="target"
-        />
-      ))}
-      {outputPorts.map((entry) => (
-        <Handle
-          className="hiddenHandle"
-          title={entry.port.id}
-          id={entry.port.id}
-          key={entry.port.id}
-          position={entry.handlePosition}
-          style={centeredHandle(entry.x, entry.y)}
-          type="source"
-        />
-      ))}
+      <PortHandles entries={inputPorts} type="target" />
+      <PortHandles entries={outputPorts} type="source" />
     </div>
   );
 }

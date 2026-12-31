@@ -1,14 +1,5 @@
-import { Handle } from "./Socket";
 import type { FormalNodeData } from "./types";
-import {
-  PortGlyph,
-  centeredHandle,
-  inputPortSide,
-  modeSymbol,
-  nodeLayout,
-  outputPortSide,
-  positionPorts,
-} from "./nodeViewUtils";
+import { PortGlyph, PortHandles, nodeLayout, positionPorts, inputPortSide, outputPortSide, modeSymbol } from "./nodeViewUtils";
 
 /** BoxNode for the shared graph view. */
 
@@ -32,7 +23,7 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
   const outputPorts = positionPorts(data, data.outputs, layout, outputPortSide);
 
   return (
-    <div className={`compactNode boxNode ${data.kind}Node`} title={data.label}>
+    <div className={`compactNode boxNode ${data.kind}Node`}>
       <svg
         aria-hidden="true"
         className="shapeSvg"
@@ -43,7 +34,7 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
             <rect
               className="interactiveTriggerShape"
               height={layout.height}
-              rx="10"
+              rx={layout.radius}
               width={layout.width}
               x="0"
               y="0"
@@ -61,7 +52,7 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
           <rect
             className="truthTriggerShape"
             height={layout.height}
-            rx="10"
+            rx={layout.radius}
             width={layout.width}
             x="0"
             y="0"
@@ -70,11 +61,12 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
           <rect
             className={shapeClass}
             height={layout.height}
-            rx="10"
+            rx={layout.radius}
             width={layout.width}
           />
         )}
         <text
+          style={symbol.length > 1 ? { fontSize: Math.min(15, 48 / symbol.length) } : undefined}
           className={textClass}
           dominantBaseline="central"
           textAnchor="middle"
@@ -86,7 +78,7 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
         {isTruthTrigger ? (
           <polyline
             className="truthTriggerIcon"
-            points="12,32 22,32 22,17 36,17"
+            points="6,26 16,26 16,11 30,11"
           />
         ) : null}
         {inputPorts.map((entry) => (
@@ -109,28 +101,8 @@ export function BoxNode({ data }: { data: FormalNodeData }) {
         ))}
       </svg>
       <div className="externalLabel">{data.label}</div>
-      {inputPorts.map((entry) => (
-        <Handle
-          className="hiddenHandle"
-          title={entry.port.id}
-          id={entry.port.id}
-          key={entry.port.id}
-          position={entry.handlePosition}
-          style={centeredHandle(entry.x, entry.y)}
-          type="target"
-        />
-      ))}
-      {outputPorts.map((entry) => (
-        <Handle
-          className="hiddenHandle"
-          title={entry.port.id}
-          id={entry.port.id}
-          key={entry.port.id}
-          position={entry.handlePosition}
-          style={centeredHandle(entry.x, entry.y)}
-          type="source"
-        />
-      ))}
+      <PortHandles entries={inputPorts} type="target" />
+      <PortHandles entries={outputPorts} type="source" />
     </div>
   );
 }
