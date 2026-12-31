@@ -10,7 +10,7 @@ export function body(b:Block, size?:Item["measured"]):Rect {
   const fallback = ["state","reference"].includes(b.k) ? [60,32] :
     b.k === "constant" ? [44,32] : b.k === "timeline" ? [((b.beats?.length ?? 0)+6)*16,48] :
     ["input","effect","add","sub","mul","div","le","gate"].includes(b.k) ? [36,36] :
-    [specialOutline(b.k).width,specialOutline(b.k).height];
+    [specialOutline(b.k,b.limits?.length).width,specialOutline(b.k,b.limits?.length).height];
   return {x:b.x,y:b.y,width:size?.width ?? fallback[0],height:size?.height ?? fallback[1]};
 }
 

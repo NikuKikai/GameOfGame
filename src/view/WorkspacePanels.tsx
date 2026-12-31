@@ -23,10 +23,10 @@ export function Legend(){
         <h2 id="legendTitle">端口与连线<button aria-label="关闭图例" onClick={()=>dialog.current?.close()}><FiX/></button></h2>
         <h3>端口</h3>
         <div className="portKey">
-          {["输入 · 单一来源","输入 · 可多接","输出 · 可多接","双向 · 分接"].map((text,i)=>
+          {["输入 · 单一来源","输入 · 可多接","输出 · 可多接","空闲 · 分接"].map((text,i)=>
             <span key={text}><i className={"pinKey pin"+i}/>{text}</span>)}
         </div>
-        <p className="keyNote">白色菱形四角均可输入或输出，分接之间按拖线方向传递。同组只能接一种线。数值和索引每个模板只接一个来源，信号、携值信号和作用量逐次转发。</p>
+        <p className="keyNote">白色菱形每个角首次接线后固定为输入（空心）或输出（实心），断开全部连线后恢复空闲。分接之间按拖线方向传递。同组只能接一种线。数值和索引每个模板只接一个来源，信号、携值信号和作用量逐次转发。</p>
         <h3>连线</h3>
         {lines.map(([kind,name,desc])=><div key={kind} className="lineKey">
           <svg width="72" height="16" stroke={colors[kind]} aria-hidden="true">

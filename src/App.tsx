@@ -1,11 +1,11 @@
 import {Gallery,prefix} from "./view/Gallery";
-import { corner, corners, junction, resolveLink } from "./view/junction";
+import { acceptsLink,cornerRole,reconnectJunction, migrateCorners, corners, junction, resolveLink } from "./view/junction";
 import { Legend, Roster } from "./view/WorkspacePanels";
 import { body, regions, placement, place, type Region } from "./view/frames";
 import { HoverTip } from "./view/HoverTip";
 import { compactRoutes, physicalExample, removeUnusedSignals } from "./physicalExample";
 import { preparePermissions, idViews, emphasis, pinKey, type IdView } from "./activeRoutes";
-import { sideSocket, specialOutline } from "./view/geometry";
+import { scaleY, sideSocket, specialOutline } from "./view/geometry";
 import { centeredHandle, PortGlyph } from "./view/nodeViewUtils";
 import {
   memo,
@@ -63,6 +63,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import {
   demo,
+  comparisons,defaultLimits,rangeLabel,rangePort,validLimits,
   validate,
   blockPorts,
   literalPort,
@@ -149,6 +150,7 @@ type View = Node<{
   value: string;
   progress: number;
   active: boolean;
+  roles?: string[];
   focus?: Record<string, number>;
   inputs: string[];
   outputs: string[];
@@ -175,7 +177,7 @@ function NodeShape({
       sub: "subtract",
       div: "div",
       add: "add",
-      le: b.comparison === "ge" ? "greaterOrEqual" : "lessOrEqual",
+      le: b.comparison ?? "le",
     } as Partial<Record<Kind, OperatorType>>
   )[b.k];
   const Shape = operatorType
@@ -194,23 +196,24 @@ function NodeShape({
       )[b.k];
   const diamond=junction(b);
   const joint = diamond || ["sample", "tap", "register"].includes(b.k);
-  const shape = specialOutline(b.k);
+  const shape = specialOutline(b.k,b.limits?.length);
   const outlineStyle = { width: shape.width, height: shape.height, borderRadius: shape.radius };
   /** Place a socket on the outline independently of its visible size. */
   function socket(side: number, index: number, count: number) {
-    const point = sideSocket(shape, side ? "right" : "left", index, count, joint);
+    const point = sideSocket(shape, side ? "right" : "left", index, count, joint || (b.k==="range" && !!side));
     return centeredHandle(point.x, point.y);
   }
   /** Always draw the socket independently of its larger interaction target. */
   function sockets(){
     if(diamond){
       const label=b.channel?({value:"数值",index:"索引",trigger:"信号",pulse:"携值信号",effect:"作用量"})[b.channel]:"待连接";
-      return corners.map(side=>{
+      return corners.map((side,index)=>{
+        const role=data.roles?.[index]??"free";
         const x=side==="left"?0:side==="right"?24:12;
         const y=side==="top"?0:side==="bottom"?24:12;
         return <span key={side}>
-          <i className="bidirectional" style={{left:x,top:y,opacity:"max(var(--port-min, 1), "+(data.focus?.["output"+side]??1)+")"}}/>
-          <Handle className="hiddenHandle" id={side} title={"双向"+label} type="source"
+          <i className={"bidirectional "+role+((b.channel==="value" || b.channel==="index")?" scalar":"")} style={{left:x,top:y,opacity:"max(var(--port-min, 1), "+(data.focus?.["output"+side]??1)+")"}}/>
+          <Handle className="hiddenHandle" id={side} title={(role==="free"?"双向":role==="input"?"输入":"输出")+label} type="source"
             position={side as Position} style={centeredHandle(x,y)}/>
         </span>;
       });
@@ -218,7 +221,7 @@ function NodeShape({
     return <>
       <svg className="socketLayer" width={shape.width} height={shape.height}>
         {[inputs,outputs].map((list,i)=>list.map((name,j)=>{
-          const point=sideSocket(shape,i?"right":"left",j,list.length,joint);
+          const point=sideSocket(shape,i?"right":"left",j,list.length,joint || (b.k==="range" && !!i));
           const kind=i?mode(name):name==="索引"?"index":
             ["值","时长","范围"].includes(name)?"value":"trigger";
           return <PortGlyph key={i+name} direction={i?"output":"input"} port={{id:name,kind}} {...point}/>;
@@ -226,7 +229,7 @@ function NodeShape({
       </svg>
       {[inputs,outputs].map((list,i)=>list.map((name,j)=>
         <Handle className="hiddenHandle" key={i+name} id={name}
-          title={name}
+          title={b.k==="range" && i?rangeLabel(b.limits??defaultLimits,j):name}
           type={i?"source":"target"} position={i?Position.Right:Position.Left}
           style={socket(i,j,list.length)}/>
       ))}
@@ -344,7 +347,17 @@ function NodeShape({
         ].join(" ")}
       >
         <div className={"compactNode special " + b.k} style={outlineStyle}>
-          {b.k === "timer" ? (
+          {b.k==="range" ? <svg className="rangeScale" width={shape.width} height={shape.height}>
+            <path d={"M32 "+scaleY(shape,0)+"V"+scaleY(shape,1)}/>
+            {(b.limits??defaultLimits).map((v,i)=>{
+              const y=scaleY(shape,i/outputs.length);
+              const mid=scaleY(shape,(i+0.5)/outputs.length);
+              return <g key={i}>
+                <path d={"M27 "+y+"h10 M32 "+mid+"H48"}/>
+                <text x="24" y={y} dominantBaseline="central" textAnchor="end" fontSize={Math.min(11,32/String(v).length)}>{v}</text>
+              </g>;
+            })}
+          </svg> : b.k === "timer" ? (
             <div
               className="ring"
               style={{
@@ -368,7 +381,7 @@ function NodeShape({
   }
 }
 const groups: [string, Kind[]][] = [
-  ["输入与时序", ["input","relay", "timeline", "timer", "gate"]],
+  ["输入与时序", ["input","relay", "timeline", "timer", "gate","range"]],
   ["状态与索引", ["state", "reference", "register", "tap"]],
   ["数值运算", ["constant", "add", "sub", "mul", "div", "le"]],
   ["空间与作用", ["space", "sample", "effect"]],
@@ -451,6 +464,8 @@ const nodeTypes = {
       a.selected === b.selected &&
       a.data.b.label === b.data.b.label &&
       a.data.b.k === b.data.b.k &&
+      a.data.roles?.join()===b.data.roles?.join() &&
+      a.data.b.limits?.join()===b.data.b.limits?.join() &&
       a.data.b.channel === b.data.b.channel &&
       a.data.b.comparison === b.data.b.comparison &&
       a.data.value === b.data.value &&
@@ -655,11 +670,18 @@ function TargetPanel({ engine: e }: { engine: Engine }) {
 const key = prefix;
 /** Load the last valid design, with a safe example fallback. */
 function load(slot: string, fallback: () => Graph) {
+  const graph=readGraph(slot)??preparePermissions(fallback());
+  migrateCorners(graph);
+  return graph;
+}
+/** Restore and upgrade the document before fixing its endpoints. */
+function readGraph(slot: string):Graph|undefined {
   try {
     const g = JSON.parse(localStorage.getItem(slot) ?? "null");
+    const repaired=migrateCorners(g);
     validate(g);
     const original=localStorage.getItem(slot);
-    if (slot===key+".physical" && removeUnusedSignals(g)) {
+    if ((slot===key+".physical" && removeUnusedSignals(g)) || repaired) {
       if(original && !localStorage.getItem(slot+".beforeCleanup")) localStorage.setItem(slot+".beforeCleanup",original);
       localStorage.setItem(slot,JSON.stringify(g));
     }
@@ -668,6 +690,7 @@ function load(slot: string, fallback: () => Graph) {
       const updated=upgradeDamage(copy);
       const merged=mergeConsumption(copy);
       if ((slot===key+".physical" && compactRoutes(copy)) || merged || updated) {
+        migrateCorners(copy);
         validate(copy);
         if (!localStorage.getItem(slot + ".beforeBundles"))
           localStorage.setItem(slot + ".beforeDamage", JSON.stringify(g));
@@ -685,7 +708,7 @@ function load(slot: string, fallback: () => Graph) {
     localStorage.setItem(slot,JSON.stringify(graph));
     return graph;
   } catch {
-    return preparePermissions(fallback());
+    return undefined;
   }
 }
 /** Back up the initial layout before saving a validated, simplified copy. */
@@ -879,6 +902,7 @@ export default function App() {
   }
   /** Replace the document after validation. */
   function replace(d: Graph, nextSlot = key + ".import") {
+    migrateCorners(d);
     validate(d);
     preparePermissions(d);
     const engine = new Engine(d);
@@ -925,7 +949,7 @@ export default function App() {
         for(const wire of g.wires){
           const source=wire.a===node.id;
           if(!source && wire.b!==node.id)continue;
-          const side=corner(node,e.block(source?wire.b:wire.a),source?wire.start:wire.end);
+          const side=source?wire.start:wire.end;
           pins["output"+side]=Math.max(pins["output"+side],emphasis(views,view,"wires",wire.id));
         }
       }
@@ -965,8 +989,8 @@ export default function App() {
 
         source: x.a,
         target: x.b,
-        sourceHandle: junction(e.block(x.a))?corner(e.block(x.a),e.block(x.b),x.start):x.out,
-        targetHandle: junction(e.block(x.b))?corner(e.block(x.b),e.block(x.a),x.end):"in:"+x.port,
+        sourceHandle: x.start ?? x.out,
+        targetHandle: x.end ?? "in:"+x.port,
         style: {
           stroke: color,
           opacity: x.id === sel ? 1 : emphasis(views,view,"wires",x.id),
@@ -1022,6 +1046,7 @@ export default function App() {
       className: x.hideLabel ? "hideNodeLabel" : undefined,
       data: {
         b: x,
+        roles:junction(x)?corners.map(side=>cornerRole(g.wires,id,side)):undefined,
         value,
         progress: Math.min(1, left / Math.max(1, n)),
         inputs,
@@ -1330,12 +1355,14 @@ export default function App() {
             }}
             onEdgeDoubleClick={(_, a) => {if(!simulation) toggle(a.id);}}
             connectionMode={ConnectionMode.Loose}
-            isValidConnection={a=>!!resolveLink({...a,sourceHandle:a.sourceHandle??null,targetHandle:a.targetHandle??null},id=>e.block(id))}
+            isValidConnection={a=>acceptsLink(g.wires,resolveLink({...a,sourceHandle:a.sourceHandle??null,targetHandle:a.targetHandle??null},id=>e.block(id)))}
             onConnect={(a) =>
               edit((d) => {
-                const id = crypto.randomUUID();
                 const link=resolveLink(a,id=>e.block(id));
                 if(!link)throw Error("需要连接输出端口和输入端口");
+                if(!acceptsLink(d.wires,link))throw Error("分接端口不能同时输入和输出");
+                if(reconnectJunction(d,link))return;
+                const id = crypto.randomUUID();
                 d.wires.push({id,...link});
                 if (l)
                   for (const x of d.layers) {
@@ -1471,7 +1498,7 @@ export default function App() {
             <h3>
               <FiCpu />
               {w ? "连线属性" : multi.length>1?"选区":"节点属性"}
-              {b && <small>{b.comparison === "ge" ? "≥" : titles[b.k]}</small>}
+              {b && <small>{b.k==="le"?comparisons[b.comparison??"le"]:titles[b.k]}</small>}
             </h3>
             {!multi.length && <p className="emptyProperties">请选择节点查看属性</p>}
             {multi.length > 1 && (
@@ -1534,17 +1561,29 @@ export default function App() {
                 )}
                 {b.k === "le" && (
                   <label>
-                    比较方向
+                    比较方式
                     <select value={b.comparison ?? "le"} onChange={ev => {
-                      const ge = ev.target.value === "ge";
-                      patch({comparison: ge ? "ge" : "le",
-                        label: ["≤","≥"].includes(b.label) ? (ge ? "≥" : "≤") : b.label});
+                      const comparison=ev.target.value as keyof typeof comparisons;
+                      patch({comparison,label:Object.values<string>(comparisons).includes(b.label)?comparisons[comparison]:b.label});
                     }}>
                       <option value="le">≤ 小于等于</option>
                       <option value="ge">≥ 大于等于</option>
+                      <option value="eq">= 等于</option>
+                      <option value="lt">&lt; 小于</option>
+                      <option value="gt">&gt; 大于</option>
                     </select>
                   </label>
                 )}
+                {b.k==="range" && <RangeSettings key={b.id} limits={b.limits??defaultLimits}
+                  apply={limits=>edit(d=>{
+                    const node=d.blocks.find(n=>n.id===b.id)!;
+                    const previous=node.limits??defaultLimits;
+                    if(previous.slice(limits.length).some((_,i)=>d.wires.some(link=>link.a===b.id && link.out===rangePort(i+limits.length))))
+                      throw Error("请先断开待删除区间的输出连线");
+                    node.limits=limits;
+                    if(limits.length!==previous.length && !place(d,regions(flow.getNodes() as View[],g.frames),new Map([[b.id,body(node)]])))
+                      throw Error("节点超出分组，请先扩大分组");
+                  })}/>}
                 {literalPort(b.k) && (
                   <label>
                     {b.k === "le" ? "固定阈值" : b.k === "effect" ? "固定作用量" : "固定右值"}
@@ -1668,12 +1707,13 @@ export default function App() {
                           a: id,
                           out: ports(kind)[1][0],
                           b: w.b,
+                          start:kind==="relay"?"right":undefined,
                           end:w.end,
                           port: w.port,
                         });
                         Object.assign(
                           d.wires.find((x) => x.id === w.id)!,
-                          { b: id, end:undefined, port: ports(kind)[0][0] },
+                          { b: id, end:kind==="relay"?"left":undefined, port: ports(kind)[0][0] },
                         );
                       });
                       S(id);
@@ -1693,4 +1733,21 @@ export default function App() {
       </aside>
     </main>
   );
+}
+
+/** Edit bounds together so intermediate values need not be ordered during typing. */
+function RangeSettings({limits,apply}:{limits:number[];apply:(values:number[])=>void}){
+  const [rows,setRows]=useState(()=>limits.map(String));
+  useEffect(()=>setRows(limits.map(String)),[limits.join()]);
+  const values=rows.map(Number);
+  const ok=rows.every(v=>v.trim()) && validLimits(values);
+  return <div className="rangeSettings">
+    <h3>区间下限<button className="tool" aria-label="添加区间" onClick={()=>setRows([...rows,String(values.at(-1)!+1)])}><FiPlus/></button>
+      <button className="tool" aria-label="删除末段" disabled={rows.length===1} onClick={()=>setRows(rows.slice(0,-1))}><FiTrash2/></button></h3>
+    {rows.map((v,i)=><label key={i}>第 {i+1} 段<input type="number" step="any" value={v}
+      onChange={ev=>setRows(rows.map((x,j)=>j===i?ev.target.value:x))}/>
+      <small>{ok?rangeLabel(values,i):"—"}</small></label>)}
+    <small>{ok?"含下限，不含上限。低于首段不触发。":"请按递增顺序填写下限"}</small>
+    <button disabled={!ok || limits.join()===values.join()} onClick={()=>apply(values)}>应用分段</button>
+  </div>;
 }

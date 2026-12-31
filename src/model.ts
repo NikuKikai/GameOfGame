@@ -16,6 +16,7 @@ export const titles = {
   div: "除法",
   le: "≤",
   gate: "条件",
+  range: "分段判断",
   effect: "作用量",
   split: "并行",
   join: "等待",
@@ -24,6 +25,7 @@ export const titles = {
   signal: "信号值",
 };
 export type Kind = keyof typeof titles;
+export const comparisons={le:"≤",ge:"≥",eq:"=",lt:"<",gt:">"} as const;
 export type Block = {
   id: string;
   k: Kind;
@@ -35,7 +37,8 @@ export type Block = {
   channel?: keyof typeof colors;
   group?: string;
   fixed?: number;
-  comparison?: "le" | "ge";
+  comparison?: keyof typeof comparisons;
+  limits?: number[];
   beats?: number[];
   ref?: string;
 };
@@ -102,7 +105,7 @@ export function mode(out: string) {
           : "trigger";
 }
 /** Describe editable ports in visual order. */
-export function ports(k: Kind, beats: number[] = []): [string[], string[]] {
+export function ports(k: Kind, beats: number[] = [], limits=defaultLimits): [string[], string[]] {
   switch (k) {
     case "input":
       return [[], ["执行"]];
@@ -153,6 +156,7 @@ export function ports(k: Kind, beats: number[] = []): [string[], string[]] {
         ["执行", "值"],
         ["修改", "完成", "携值"],
       ];
+    case "range":return [["执行","值"],limits.map((_,i)=>rangePort(i))];
     case "gate":
       return [
         ["执行", "条件"],
@@ -181,7 +185,7 @@ export function blockPorts(b: Block): [string[], string[]] {
     const [input,output]=channels[b.channel];
     return [[input],[output]];
   }
-  const [inputs, outputs] = ports(b.k, b.beats);
+  const [inputs, outputs] = ports(b.k, b.beats,b.limits);
   return [b.fixed === undefined ? inputs : inputs.filter(p => p !== literalPort(b.k)), outputs];
 }
 
@@ -217,8 +221,9 @@ export function validate(g: Graph) {
       ids.has(b.id) ||
       !Object.hasOwn(titles, b.k) ||
       (b.fixed !== undefined && (!Number.isFinite(b.fixed) || !literalPort(b.k))) ||
-      (b.comparison !== undefined && (b.k !== "le" || !["le","ge"].includes(b.comparison))) ||
+      (b.comparison !== undefined && (b.k !== "le" || !Object.hasOwn(comparisons,b.comparison))) ||
       ![b.x, b.y, b.n].every(Number.isFinite) ||
+      (b.limits!==undefined && (b.k!=="range" || !validLimits(b.limits))) ||
       (b.beats && (!Array.isArray(b.beats) || !b.beats.every(Number.isFinite)))
     )
       throw Error("节点无效");
@@ -236,6 +241,15 @@ export function validate(g: Graph) {
       !g.blocks.some((x) => x.id === b.ref && x.k === "state")
     )
       throw Error("状态引用需要有效的状态节点");
+  const directions=new Map<string,string>();
+  /** A physical junction socket cannot be driven in both directions. */
+  function checkCorner(b:Block,side:Wire["start"],direction:string){
+    if(b.k!=="relay" || !side)return;
+    const key=JSON.stringify([b.id,side]);
+    if(directions.has(key) && directions.get(key)!==direction)
+      throw Error("分接端口不能同时输入和输出");
+    directions.set(key,direction);
+  }
   const used = new Set<string>();
   for (const w of g.wires) {
     const a = g.blocks.find((b) => b.id === w.a),
@@ -249,6 +263,8 @@ export function validate(g: Graph) {
       ids.has(w.id)
     )
       throw Error("端口无效 " + w.a + "." + w.out + " → " + w.b + "." + w.port);
+    checkCorner(a,w.start,"out");
+    checkCorner(b,w.end,"in");
     ids.add(w.id);
     const expected = inputChannel(w.port);
     if (
@@ -414,4 +430,24 @@ export function normalizeRelays(g:Graph){
       if(group.has(w.b)) w.port=port;
     }
   }
+}
+
+export const defaultLimits=[0,1,4];
+/** Stable port names preserve existing links when a lower bound changes. */
+export function rangePort(index:number){return "区间"+(index+1);}
+
+/** Each threshold starts a nonempty interval, including fractional values. */
+export function validLimits(values:number[]){
+  return Array.isArray(values) && values.length>0 && values.every((v,i)=>Number.isFinite(v) && (!i || v>values[i-1]));
+}
+
+/** Keep interval labels separate from stored connection identifiers. */
+export function rangeLabel(values:number[],i:number){
+  return i===values.length-1 ? "≥ "+values[i] : "["+values[i]+", "+values[i+1]+")";
+}
+
+/** Select one left-inclusive interval. A value below the first bound emits nothing. */
+export function rangeIndex(values:number[],value:number){
+  for(let i=values.length-1;i>=0;i--)if(value>=values[i])return i;
+  return -1;
 }

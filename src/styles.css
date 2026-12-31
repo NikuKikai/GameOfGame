@@ -842,3 +842,17 @@ main > .library{
 .pin3{background:linear-gradient(135deg,transparent 50%,#5fc4ea 50%)}
 .keyNote{color:#9eb2c7;font-size:12px}
 .portKey{display:grid;grid-template-columns:1fr 1fr}
+
+.bidirectional.input{background:#0a0d11}
+.bidirectional.input.scalar{border-radius:50%}
+.bidirectional.output{background:var(--joint)}
+.rangeScale{pointer-events:none;opacity:var(--body-focus,1);font-size:11px;fill:#e5edf6;font-variant-numeric:tabular-nums}
+.rangeScale path{stroke:#a3bfd3;stroke-width:1.3;fill:none}
+.thumbnail .formal:has(.rangeScale){transform:scale(.45)}
+.rangeSettings h3{margin-top:12px}
+.rangeSettings .tool+.tool{margin-left:0}
+.rangeSettings label{display:grid;grid-template-columns:46px 75px 1fr;gap:6px}
+.rangeSettings label input{width:100%;min-width:0}
+.rangeSettings small{overflow-wrap:anywhere}
+.rangeSettings>button{margin-top:6px}
+.rangeSettings>button:disabled{opacity:.4;cursor:default}

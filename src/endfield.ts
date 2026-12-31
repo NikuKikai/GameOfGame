@@ -465,7 +465,7 @@ export function simplifyEndfield(g: Graph): Graph {
       const originalRight = expected.get(right[0].id);
       if (originalRight?.a !== right[0].a || originalRight.b !== target.id || originalRight.port !== "右") continue;
       right[0].port = "左";
-      if (target.k === "le") target.comparison = target.comparison === "ge" ? "le" : "ge";
+      if (target.k === "le") target.comparison = ({le:"ge",ge:"le",eq:"eq",lt:"gt",gt:"lt"} as const)[target.comparison??"le"];
     }
     target.fixed = source.n;
     removed.add(w.id);

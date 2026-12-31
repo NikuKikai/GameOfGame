@@ -14,7 +14,11 @@ export function physicalExample():Graph {
 /** Bundle only stock routes. Keep each original branch and its independent permissions. */
 export function compactRoutes(g:Graph) {
   if(!g.blocks.some(b=>b.id==="预置冻结")) return false;
-  if(g.bundled)return simplifyLift(g);
+  if(g.bundled){
+    const simplified=simplifyLift(g);
+    const clarified=clarifyStacks(g);
+    return segmentStacks(g) || clarified || simplified;
+  }
   g.bundled=true;
   /** Preserve the layer union on the shared trunk. */
   function trunk(w:Wire, branches:Wire[]){
@@ -58,6 +62,8 @@ export function compactRoutes(g:Graph) {
     merge("异常伤害",["击飞倒地伤害","猛击碎甲伤害"],b.x-272,b.y-192);
   }
   simplifyLift(g);
+  clarifyStacks(g);
+  segmentStacks(g);
   return true;
 }
 
@@ -110,5 +116,75 @@ function simplifyLift(g:Graph){
   outputs.sort((a,b)=>order.indexOf(a.b)-order.indexOf(b.b));
   let i=0;
   g.wires=g.wires.map(w=>branches.includes(w.a)?{...outputs[i++],a:root}:w);
+  return true;
+}
+
+/** Shorten only the original physical-demo route, keeping edited branch restrictions intact. */
+function clarifyStacks(g:Graph){
+  const nodes=new Map(g.blocks.map(b=>[b.id,b]));
+  const zero=nodes.get("尚未破防"), cap=nodes.get("破防上限");
+  const first=nodes.get("首次破防"), repeat=nodes.get("可叠破防");
+  const route=g.wires.find(w=>w.id==="ef166" && w.a==="击飞倒地分接" && w.b==="可叠破防");
+  const path=["in-破防后","in-击飞倒地分接"].map(id=>g.wires.find(w=>w.id===id));
+  if(!route || !first || !repeat || zero?.fixed!==0 || cap?.fixed!==3 ||
+    zero.comparison || cap.comparison || path[0]?.a!==first.id || path[0].out!=="否" ||
+    path[0].b!=="破防后" || path[1]?.a!=="破防后" || path[1].b!==route.a ||
+    g.wires.some(w=>[route.a,"破防后"].includes(w.b) && !path.includes(w)))return false;
+  for(const l of g.layers)for(const off of [l.off,l.receiveOff]){
+    if(off && !off.includes(route.id) && path.some(w=>off.includes(w!.id)))off.push(route.id);
+  }
+  route.a=first.id;
+  route.out="否";
+  delete route.start;
+  zero.comparison="eq";
+  cap.comparison="lt";
+  cap.fixed=4;
+  if(cap.label==="破防上限")cap.label="未满层";
+  if(first.x===896 && first.y===448 && repeat.x===768 && repeat.y===448 &&
+     zero.x===624 && zero.y===384 && cap.x===624 && cap.y===448){
+    Object.assign(first,{x:720,y:368});
+    Object.assign(repeat,{x:880,y:448});
+    Object.assign(cap,{x:656,y:464});
+  }
+  return true;
+}
+
+/** Replace the stock integer comparisons with one interval dispatcher, preserving both permission masks. */
+function segmentStacks(g:Graph){
+  const find=(id:string)=>g.blocks.find(b=>b.id===id);
+  const zero=find("尚未破防"),cap=find("破防上限"),first=find("首次破防");
+  const id="破防分段";
+  if(find(id) || first?.k!=="gate" || find("可叠破防")?.k!=="gate" ||
+    zero?.comparison!=="eq" || zero.fixed!==0 || cap?.comparison!=="lt" || cap.fixed!==4)return false;
+  const old=[first.id,zero.id,cap.id,"可叠破防"];
+  const links=g.wires.filter(w=>old.includes(w.a)||old.includes(w.b));
+  const edge=(a:string,b:string,out:string,port="执行")=>links.find(w=>w.a===a && w.b===b && w.out===out && w.port===port);
+  const read=edge("破防快照",zero.id,"值","左"),start=edge("破防快照",first.id,"完成");
+  const initial=links.find(w=>w.a===first.id && w.out==="是");
+  const repeat=edge(first.id,"破防后","否"),check=edge(first.id,"可叠破防","否");
+  const add=initial && edge("可叠破防",initial.b,"是");
+  const full="full-破防后";
+  if(links.length!==9 || !read || !start || !initial || !repeat || !check || !add ||
+    !edge(zero.id,first.id,"值","条件") || !edge("破防快照",cap.id,"值","左") ||
+    !edge(cap.id,"可叠破防","值","条件") || g.wires.some(w=>w.id===full))return false;
+  const removed=new Set(links.filter(w=>![read,start,initial,repeat,add].includes(w)).map(w=>w.id));
+  for(const layer of g.layers){
+    for(const off of [layer.off,layer.receiveOff]){
+      if(!off)continue;
+      if(off.includes(repeat.id))off.push(full);
+      if(off.includes(check.id) && !off.includes(add.id))off.push(add.id);
+    }
+    layer.off=layer.off.filter(v=>!removed.has(v));
+    if(layer.receiveOff)layer.receiveOff=layer.receiveOff.filter(v=>!removed.has(v));
+  }
+  g.blocks=g.blocks.filter(b=>!old.includes(b.id) || b===first);
+  Object.assign(first,{k:"range",id,label:id,limits:[0,1,4]});
+  g.wires=g.wires.filter(w=>!removed.has(w.id));
+  start.b=read.b=id;
+  read.port="值";
+  initial.a=repeat.a=add.a=id;
+  initial.out="区间1";
+  repeat.out=add.out="区间2";
+  g.wires.push({...repeat,id:full,out:"区间3"});
   return true;
 }

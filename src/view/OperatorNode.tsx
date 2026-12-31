@@ -1,3 +1,4 @@
+import {comparisons} from "../model";
 import type { FormalNodeData, OperatorType } from "./types";
 import { PortGlyph, PortHandles, nodeLayout, positionPorts, inputPortSide, outputPortSide } from "./nodeViewUtils";
 
@@ -12,10 +13,7 @@ function operatorSymbol(operatorType?: OperatorType) {
   if (operatorType === "subtract") {
     return "−";
   }
-  if (operatorType === "greaterOrEqual") return "≥";
-  if (operatorType === "lessOrEqual") {
-    return "≤";
-  }
+  if (operatorType && operatorType in comparisons) return comparisons[operatorType as keyof typeof comparisons];
   if (operatorType === "negate") {
     return "Neg";
   }

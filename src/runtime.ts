@@ -1,4 +1,4 @@
-import { mode, validate, type Graph, type Unit, type Block, type Wire } from "./model";
+import { defaultLimits,rangeIndex,rangePort,mode, validate, type Graph, type Unit, type Block, type Wire } from "./model";
 type EventKey = { id: number };
 export type Context = {
   eventKey: EventKey;
@@ -200,8 +200,16 @@ export class Engine {
         return input("左") + input("右");
       case "sub":
         return input("左") - input("右");
-      case "le":
-        return Number(b.comparison === "ge" ? input("左") >= input("右") : input("左") <= input("右"));
+      case "le": {
+        const left=input("左"), right=input("右");
+        switch(b.comparison){
+          case "eq": return Number(left===right);
+          case "lt": return Number(left<right);
+          case "gt": return Number(left>right);
+          case "ge": return Number(left>=right);
+          default: return Number(left<=right);
+        }
+      }
       case "div": {
         const r = input("右");
         if (!r) throw Error("除数为零");
@@ -431,6 +439,11 @@ export class Engine {
         send("修改", { ...c, payload: v });
         send("完成");
         send("携值", { ...c, ...this.identity(), parent: c, payload: v });
+        break;
+      }
+      case "range": {
+        const index=rangeIndex(b.limits??defaultLimits,val("值"));
+        if(index>=0)send(rangePort(index));
         break;
       }
       case "gate":

@@ -1,4 +1,4 @@
-import {corner,corners,resolveLink} from "./view/junction";
+import {acceptsLink,cornerRole,reconnectJunction,migrateCorners,corners,resolveLink} from "./view/junction";
 import {removeUnusedSignals} from "./physicalExample";
 import {body,place,regions,placement} from "./view/frames";
 import { physicalExample } from "./physicalExample";
@@ -6,7 +6,7 @@ import { activeRoutes, preparePermissions, idViews, pinKey, emphasis } from "./a
 import { boundary, sideSocket, specialOutline } from "./view/geometry";
 import { endfield, upgradeDamage, upgradeRoster, originalEndfield, simplifyEndfield, reactions, targetId } from "./endfield";
 import { route, separate } from "./view/route";
-import { demo, blockPorts, validate, type Graph } from "./model";
+import { rangeIndex,validLimits,demo, blockPorts, validate, type Graph } from "./model";
 import { Engine } from "./runtime";
 /** Fail with the violated simulation invariant. */
 function check(ok: boolean, label: string) {
@@ -479,10 +479,10 @@ for (const actor of [5,5,5,5,5,8,1,2,3,4,7]) {
 }
 const firstHit = new Engine(lesson);
 firstHit.fire("输入击飞",5);
-const limit = lesson.wires.find(w => w.a === "破防上限")!;
-check(!firstHit.passages.some(p => p.wire === limit.id),"skip cap on first hit");
+const limit=lesson.wires.find(w=>w.a==="破防分段" && w.out==="区间2" && w.b!=="破防后")!;
+check(!firstHit.passages.some(p=>p.wire===limit.id),"no repeat stack on first hit");
 firstHit.fire("输入击飞",5);
-check(firstHit.passages.some(p => p.wire === limit.id),"check cap on repeat hit");
+check(firstHit.passages.some(p=>p.wire===limit.id),"repeat stacks when below cap");
 check(!lesson.blocks.some(b => b.k === "signal"),"no implicit context reads");
 check(lesson.wires.some(w => w.b === "信号" && w.port === "写入"),"explicit multiplier");
 
@@ -527,14 +527,40 @@ function endpoint(id:string){return junctionGraph.blocks.find(b=>b.id===id)!;}
 for(const side of corners){
   const outbound=resolveLink({source:"破防后",sourceHandle:side,target:"触发猛击",targetHandle:"left"},endpoint);
   check(outbound?.start===side && outbound.end==="left" && outbound.out==="继续" && outbound.port==="执行","junction to junction");
-  const incoming=resolveLink({source:"首次破防",sourceHandle:"否",target:"破防后",targetHandle:side},endpoint);
-  const reversed=resolveLink({target:"首次破防",targetHandle:"否",source:"破防后",sourceHandle:side},endpoint);
+  const incoming=resolveLink({source:"破防分段",sourceHandle:"区间2",target:"破防后",targetHandle:side},endpoint);
+  const reversed=resolveLink({target:"破防分段",targetHandle:"区间2",source:"破防后",sourceHandle:side},endpoint);
   check(incoming?.end===side && JSON.stringify(reversed)===JSON.stringify(incoming),"junction incoming "+side);
   const value=resolveLink({source:"消耗倍率分接",sourceHandle:side,target:"猛击倍率",targetHandle:"in:左"},endpoint);
   check(value?.port==="左" && value.out==="值" && value.start===side,"scalar corner "+side);
-  check(corner(endpoint("消耗倍率分接"),endpoint("猛击倍率"),side)===side,"remember explicit corner");
 }
-check(!resolveLink({source:"首次破防",sourceHandle:"否",target:"基础倍率",targetHandle:"值"},endpoint),"reject output to output");
+check(!resolveLink({source:"破防分段",sourceHandle:"区间2",target:"基础倍率",targetHandle:"值"},endpoint),"reject output to output");
+check(!migrateCorners(junctionGraph),"default junctions already have fixed corners");
+const legacyWire=junctionGraph.wires.find(w=>w.a==="消耗倍率分接")!;
+const originalCorner=legacyWire.start;
+delete legacyWire.start;
+check(migrateCorners(junctionGraph) && legacyWire.start===originalCorner,"restore old corner");
+endpoint(legacyWire.a).x+=3000;
+endpoint(legacyWire.b).y-=6000;
+validate(junctionGraph);
+check(!migrateCorners(junctionGraph) && legacyWire.start===originalCorner,"moving either endpoint keeps the saved corner");
+const entry=junctionGraph.wires.find(w=>w.a==="破防分段" && w.b==="破防后")!;
+const retry=resolveLink({source:"破防后",sourceHandle:"right",target:"破防分段",targetHandle:"区间2"},endpoint)!;
+const beforeRetry=structuredClone(junctionGraph);
+check(reconnectJunction(junctionGraph,retry) && entry.end==="right","move existing destination corner");
+beforeRetry.wires.find(w=>w.id===entry.id)!.end="right";
+check(JSON.stringify(beforeRetry)===JSON.stringify(junctionGraph),"keep sequence, id and permissions");
+check(!reconnectJunction(junctionGraph,{...retry,out:"区间1"}),"keep distinct source outputs");
+const between=junctionGraph.wires.find(w=>w.start && w.end)!;
+check(!reconnectJunction(junctionGraph,{...between,start:between.start==="top"?"left":"top"}),"distinct junction corners");
+check(reconnectJunction(junctionGraph,{...between,end:between.end}),"same junction source corner");
+check(cornerRole(junctionGraph.wires,"破防后","left")==="output","fixed output");
+check(!acceptsLink(junctionGraph.wires,{...retry,end:"left"}),"no incoming at output");
+check(!acceptsLink(junctionGraph.wires,{...retry,a:"破防后",start:"right"}),"no outgoing at input");
+check(acceptsLink(junctionGraph.wires,retry),"same direction allowed");
+check(cornerRole(junctionGraph.wires.filter(w=>w.id!==entry.id),"破防后","right")==="free","release corner");
+check(!validLimits([]) && !validLimits([0,1,1]) && !validLimits([1,0]),"strict bounds");
+for(const [v,i] of [[-1,-1],[0,0],[0.99,0],[1,1],[3.99,1],[4,2],[12,2]])
+  check(rangeIndex([0,1,4],v)===i,"left inclusive "+v);
 console.log("Junction checks passed");
 
 // A shared trunk must preserve the originating operator and the resolved actor.
@@ -568,7 +594,15 @@ for(const graph of [physicalExample(),endfield()]){
 }
 
 const liftRoutes=lesson.wires.filter(w=>w.a==="击飞倒地分接");
-check(liftRoutes.length===6 && ["可叠破防","累积失衡"].every(id=>liftRoutes.filter(w=>w.b===id).length===1),"shared physical outputs");
+check(liftRoutes.length===5 && liftRoutes.filter(w=>w.b==="累积失衡").length===1 && !liftRoutes.some(w=>w.b==="可叠破防"),"shared physical outputs");
+check(lesson.wires.some(w=>w.a==="破防分段" && w.out==="区间3" && w.b==="破防后"),"local stack check");
+for(const actor of [5,6])for(const stacks of [0,1,2,3,4]){
+  const test=new Engine(lesson);
+  test.dictionary("破防").set(9,stacks);
+  test.fire(test.inputs(actor)[0].id,actor);
+  check(test.dictionary("破防").get(9)===Math.min(4,stacks+1),"stack boundary "+stacks);
+  check((test.remaining(actor===5?"击飞":"倒地",9)>0)===(stacks>0),"repeat control "+stacks);
+}
 check(!lesson.blocks.some(b=>["触发击飞","触发倒地"].includes(b.id)),"no redundant physical junctions");
 const emptyGraph={...demo(),layers:[] as Graph["layers"],units:[] as Graph["units"]};
 const emptyWorld=new Engine(emptyGraph);
@@ -576,3 +610,23 @@ check(emptyWorld.dictionary("hp").size===0,"empty template library keeps global 
 emptyGraph.layers.push({name:"new",values:{hp:321},off:[]});
 emptyWorld.addUnit({id:1,layer:"new",position:0,team:1});
 check(emptyWorld.dictionary("hp").get(1)===321,"first instance after rebuilding the library");
+
+const conflicting=physicalExample();
+const liftInput=conflicting.wires.find(w=>w.b==="击飞倒地分接")!;
+liftInput.end="right";
+let rejectedDirection=false;
+try{validate(conflicting);}catch(err){rejectedDirection=String(err).includes("同时输入和输出");}
+check(rejectedDirection,"reject a mixed corner in the graph model");
+check(migrateCorners(conflicting) && !migrateCorners(conflicting),"repair legacy corners once");
+validate(conflicting);
+const fractional=physicalExample();
+const segment=fractional.blocks.find(b=>b.k==="range")!;
+segment.limits=[-2,0.5,3.25];
+for(const [v,i] of [[-3,0],[-2,1],[0.49,1],[0.5,2],[3.249,2],[3.25,3]]){
+  const sim=new Engine(fractional);
+  sim.dictionary("破防").set(9,v);
+  sim.fire("输入击飞",5);
+  const sent=new Set(fractional.wires.filter(w=>w.a===segment.id && sim.passages.some(p=>p.wire===w.id)).map(w=>w.out));
+  check(i===0?sent.size===0:sent.size===1 && sent.has("区间"+i),"fractional dispatch "+v);
+}
+console.log("Directional junction and range checks passed");
