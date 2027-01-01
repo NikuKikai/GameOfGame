@@ -771,7 +771,7 @@ function download(g: Graph) {
   a.href = URL.createObjectURL(
     new Blob([JSON.stringify(g, null, 2)], { type: "application/json" }),
   );
-  a.download = "game-v3.json";
+  a.download = "relatograph-v3.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1194,7 +1194,7 @@ export default function App() {
       <HoverTip />
       <header>
         <strong>
-          <FiLayers /> Game of Game
+          <FiLayers /> Relatograph
         </strong>
         <button onClick={() => download(g)}>
           <FiDownload />

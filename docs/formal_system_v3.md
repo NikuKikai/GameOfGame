@@ -1,4 +1,4 @@
-# Game of Game · Formal System V3
+# Relatograph · Formal System V3
 
 V3 用一张共享计算图描述游戏机制。角色图层决定哪些路径启用、哪些参数覆盖默认值。所有角色共用节点和连线。每个状态节点持有自己的词典，角色 ID 是访问词典的键。角色记录只保存 ID、图层、位置和队伍。[V2](formal_system_v2.md) 仅作历史参考。
 
