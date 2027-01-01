@@ -4,8 +4,21 @@ export const languages={zh:"简体中文",en:"English",ja:"日本語"};
 type Locale=keyof typeof languages;
 const key="gameofgame.locale";
 const subscribers=new Set<()=>void>();
-const saved=typeof localStorage==="undefined"?null:localStorage.getItem(key);
-let current:Locale=saved==="ja"||saved==="en"?saved:"zh";
+function initialLocale(): Locale {
+  const saved = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+  if (saved === "zh" || saved === "en" || saved === "ja") return saved;
+
+  if (typeof navigator !== "undefined") {
+    const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const tag of preferences) {
+      const language = tag?.split("-")[0].toLowerCase();
+      if (language === "zh" || language === "en" || language === "ja") return language;
+    }
+  }
+  return "en";
+}
+
+let current = initialLocale();
 if(typeof document!=="undefined")document.documentElement.lang=current==="zh"?"zh-CN":current;
 
 /** Change display language without rebuilding the graph or resetting simulation. */
