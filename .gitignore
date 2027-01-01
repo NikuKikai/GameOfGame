@@ -1,6 +1,7 @@
 .npm-cache
 node_modules
 dist
-.github
+.github/*
+!.github/workflows/
 package-lock.json
 
