@@ -1,3 +1,4 @@
+import {flushSync} from "react-dom";
 import {Gallery,prefix} from "./view/Gallery";
 import { acceptsLink,cornerRole,reconnectJunction, migrateCorners, corners, junction, resolveLink } from "./view/junction";
 import { Legend, Roster } from "./view/WorkspacePanels";
@@ -62,7 +63,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  demo,
+  demo,upgradeCastSnapshot,
   comparisons,defaultLimits,rangeLabel,rangePort,validLimits,
   validate,
   blockPorts,
@@ -380,7 +381,33 @@ function NodeShape({
     );
   }
 }
-const groups: [string, Kind[]][] = [
+type LibraryKind=Exclude<Kind,"signal">;
+const nodeHelp:Record<LibraryKind,string>={
+  input:"生成信号\t新事件键、携带值 0\n初始索引\tsource、current、target 都是发起实例 ID",
+  relay:"合并或分发同类型的连线。每次触发都单独转发，不等待其他输入。每个角只能用于一个方向。",
+  timeline:"节拍列表\t主拍与分拍各自相对启动帧的偏移量\n执行\t按时间顺序触发，停止时取消该实例在此节点的待执行任务",
+  timer:"计时字典\t实例 ID → 到期任务\n任务内容\t到期帧、信号上下文和到期操作\n操作\t启动重置计时，延长累加剩余时间，解除删除任务",
+  gate:"信号到达时读取条件。非零走「是」，零走「否」。",
+  range:"下限列表\t例如 [0, 1, 4]\n输出区间\t[0, 1)、[1, 4)、≥ 4\n触发\t按输入值选择一个出口，低于首段不输出",
+  state:"状态字典\t实例 ID → 数值\n读写键\t绿线指定的 ID，默认用 current\n生命示例\t{A → 500, B → 320}",
+  reference:"保存内容\t被引用的状态节点 ID\n读写\t按实例 ID 访问原状态的同一份字典",
+  register:"节点字典\t事件键 → 数值快照\n写入\t优先取数值线，否则取信号携带值\n读取\t当前事件无记录时，沿父事件逐级查找",
+  tap:"节点字典\t事件键 → 实例 ID\n写入\t派生子信号，用子事件键记录此刻的 current\n绿线读取\t先查当前事件，再沿父事件逐级查找\n同帧示例\t{事件② → B，事件③ → D}",
+  constant:"默认值\t一个数值\n模板覆盖\t当前实例的模板按节点 ID 提供替代值",
+  add:"将左值与右值相加。右值可设为固定数值或从连线读取。",
+  sub:"用左值减去右值。右值可设为固定数值或从连线读取。",
+  mul:"将左值与右值相乘。右值可设为固定数值或从连线读取。",
+  div:"用左值除以右值。除数为零时会报错。",
+  le:"比较左右两值。条件成立输出 1，否则输出 0。比较方式和固定阈值可在属性面板设置。",
+  space:"查询结果\t命中实例 ID 列表\n逐个命中\t每个 ID 派生一条信号，current 和 target 设为该 ID\n数量\t信号内按空间节点 ID 记录命中数",
+  sample:"信号字段\tpayload（携带的数值）\n触发\t派生新事件，将数值输入写入 payload。未接线时沿用原值",
+  effect:"向相连的状态发出赋值、加、减或乘操作。例如减去 20 点生命。携值出口传递本次操作数。",
+  split:"派生信号\tA、B 各有独立事件键，共享同一个分叉标识 fork",
+  join:"等待记录\t分叉标识 → 等待节点 ID → 已到达端口列表\n触发\t同一次分叉的 A、B 都到达后，输出一次完成信号",
+  source:"修改信号\tcurrent = source\n作用\t切回最初发起信号的实例，保留 target",
+  target:"修改信号\tcurrent = target\n作用\t切回本条信号最近命中的实例，保留 source",
+};
+const groups: [string, LibraryKind[]][] = [
   ["输入与时序", ["input","relay", "timeline", "timer", "gate","range"]],
   ["状态与索引", ["state", "reference", "register", "tap"]],
   ["数值运算", ["constant", "add", "sub", "mul", "div", "le"]],
@@ -563,7 +590,7 @@ function Canvas({ nodes = [], onNodesChange, frames, layout, ...props }: ReactFl
     <ReactFlow<View>
       {...props}
       nodes={visible}
-      edges={separate(props.edges ?? [], visible)}
+      edges={separate(props.edges ?? [], visible, id=>flow.getInternalNode(id)?.internals.handleBounds)}
       snapGrid={grid}
       zoomOnDoubleClick={false}
       onNodesChange={(changes) => {
@@ -681,6 +708,11 @@ function readGraph(slot: string):Graph|undefined {
     const repaired=migrateCorners(g);
     validate(g);
     const original=localStorage.getItem(slot);
+    if(slot===key+".combat" && upgradeCastSnapshot(g)){
+      validate(g);
+      if(original && !localStorage.getItem(slot+".beforeTap"))localStorage.setItem(slot+".beforeTap",original);
+      localStorage.setItem(slot,JSON.stringify(g));
+    }
     if ((slot===key+".physical" && removeUnusedSignals(g)) || repaired) {
       if(original && !localStorage.getItem(slot+".beforeCleanup")) localStorage.setItem(slot+".beforeCleanup",original);
       localStorage.setItem(slot,JSON.stringify(g));
@@ -768,6 +800,24 @@ export default function App() {
     g.blocks.some((b) => b.id === "破防");
   const flow = useReactFlow();
   const panel = useRef<HTMLElement>(null);
+  const loading=useRef<HTMLDialogElement>(null);
+  /** Paint the overlay before graph construction and keep it through viewport fitting. */
+  async function switchGraph(open:()=>void){
+    const dialog=loading.current;
+    if(!dialog || dialog.open)return;
+    const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    dialog.showModal();
+    try{
+      await frame();
+      await frame();
+      if(!dialog.isConnected)return;
+      flushSync(()=>run(open));
+      await frame();
+      await frame();
+    }finally{
+      dialog.close();
+    }
+  }
   /** Fit explicit layout bounds even before React Flow measures custom nodes. */
   function fitLayout(blocks: Block[]) {
     if (!blocks.length) {
@@ -902,6 +952,7 @@ export default function App() {
   }
   /** Replace the document after validation. */
   function replace(d: Graph, nextSlot = key + ".import") {
+    if(nextSlot===key+".import")upgradeCastSnapshot(d);
     migrateCorners(d);
     validate(d);
     preparePermissions(d);
@@ -1157,7 +1208,7 @@ export default function App() {
               ev.target.value = "";
               if (file) {
                 const text = await file.text();
-                run(() => replace(JSON.parse(text)));
+                void switchGraph(() => replace(JSON.parse(text)));
               }
             }}
           />
@@ -1214,7 +1265,7 @@ export default function App() {
         </div>
       </header>
       {!simulation && <aside className="library">
-        <Gallery key={slot} slot={slot} open={(next,created)=>run(()=>{
+        <Gallery key={slot} slot={slot} open={(next,created)=>switchGraph(()=>{
           const fallback=next===key+".physical"?physicalExample:next===key+".endfield"?endfield:
             next===key+".combat"?demo:()=>{throw Error("图无法加载，已保留原存档");};
           replace(created??load(next,fallback),next);
@@ -1276,7 +1327,7 @@ export default function App() {
                         key={k}
                         draggable onDragStart={ev=>{ev.dataTransfer.setData("application/x-game-node",k);ev.dataTransfer.effectAllowed="copy";}}
                         onClick={() => add(k)}
-                        data-tip={"添加" + titles[k]}
+                        data-tip={nodeHelp[k]} aria-description={nodeHelp[k]}
                       >
                         <Thumbnail kind={k} />
                         {titles[k]}
@@ -1296,6 +1347,10 @@ export default function App() {
           const k=ev.dataTransfer.getData("application/x-game-node") as Kind;
           if(Object.hasOwn(titles,k)) add(k,flow.screenToFlowPosition({x:ev.clientX,y:ev.clientY}));
         }}>
+        <dialog ref={loading} className="graphLoading" aria-label="正在加载画布"
+          onCancel={ev=>ev.preventDefault()}>
+          <span role="status">正在加载画布…</span>
+        </dialog>
         <Resize.Provider value={resizeTimeline}>
           <Canvas
             frames={g.frames}

@@ -6,7 +6,7 @@ import { activeRoutes, preparePermissions, idViews, pinKey, emphasis } from "./a
 import { boundary, sideSocket, specialOutline } from "./view/geometry";
 import { endfield, upgradeDamage, upgradeRoster, originalEndfield, simplifyEndfield, reactions, targetId } from "./endfield";
 import { route, separate } from "./view/route";
-import { rangeIndex,validLimits,demo, blockPorts, validate, type Graph } from "./model";
+import { upgradeCastSnapshot,rangeIndex,validLimits,demo, blockPorts, validate, type Graph } from "./model";
 import { Engine } from "./runtime";
 /** Fail with the violated simulation invariant. */
 function check(ok: boolean, label: string) {
@@ -491,7 +491,7 @@ const layoutDoc=physicalExample();
 const areas=regions(layoutDoc.blocks.map(b=>({id:b.id,data:{b},position:b})),layoutDoc.frames);
 const mark=layoutDoc.blocks.find(b=>b.id==="破防后")!;
 const area=areas.find(f=>f.name==="破防")!;
-const outside=body(mark);
+const outside={...body(mark),x:Math.min(...areas.map(f=>f.rect.x))-100};
 const inside={...outside,x:area.rect.x+10,y:area.rect.y+10};
 check(place(layoutDoc,areas,new Map([[mark.id,inside]])) && mark.group===area.name,"enter frame");
 check(!place(layoutDoc,areas,new Map([[mark.id,{...inside,x:area.rect.x-10}]])) && mark.x===inside.x,"rollback boundary");
@@ -536,7 +536,9 @@ for(const side of corners){
 check(!resolveLink({source:"破防分段",sourceHandle:"区间2",target:"基础倍率",targetHandle:"值"},endpoint),"reject output to output");
 check(!migrateCorners(junctionGraph),"default junctions already have fixed corners");
 const legacyWire=junctionGraph.wires.find(w=>w.a==="消耗倍率分接")!;
-const originalCorner=legacyWire.start;
+const originalCorner="right";
+endpoint(legacyWire.b).x=endpoint(legacyWire.a).x+500;
+endpoint(legacyWire.b).y=endpoint(legacyWire.a).y;
 delete legacyWire.start;
 check(migrateCorners(junctionGraph) && legacyWire.start===originalCorner,"restore old corner");
 endpoint(legacyWire.a).x+=3000;
@@ -550,11 +552,14 @@ check(reconnectJunction(junctionGraph,retry) && entry.end==="right","move existi
 beforeRetry.wires.find(w=>w.id===entry.id)!.end="right";
 check(JSON.stringify(beforeRetry)===JSON.stringify(junctionGraph),"keep sequence, id and permissions");
 check(!reconnectJunction(junctionGraph,{...retry,out:"区间1"}),"keep distinct source outputs");
-const between=junctionGraph.wires.find(w=>w.start && w.end)!;
-check(!reconnectJunction(junctionGraph,{...between,start:between.start==="top"?"left":"top"}),"distinct junction corners");
-check(reconnectJunction(junctionGraph,{...between,end:between.end}),"same junction source corner");
-check(cornerRole(junctionGraph.wires,"破防后","left")==="output","fixed output");
-check(!acceptsLink(junctionGraph.wires,{...retry,end:"left"}),"no incoming at output");
+const movedGraph=structuredClone(junctionGraph);
+const between=movedGraph.wires.find(w=>w.a==="破防后" && w.b==="触发猛击")!;
+check(reconnectJunction(movedGraph,{...between,start:"top"}) && between.start==="top","replace junction origin");
+const intoNode=movedGraph.wires.find(w=>w.a==="击飞倒地分接" && w.b==="击飞")!;
+check(reconnectJunction(movedGraph,{...intoNode,start:"left"}) && intoNode.start==="left","replace output to ordinary node");
+check(movedGraph.wires.length===junctionGraph.wires.length,"rerouting never duplicates a wire");
+check(cornerRole(junctionGraph.wires,"破防后","bottom")==="output","fixed output");
+check(!acceptsLink(junctionGraph.wires,{...retry,end:"bottom"}),"no incoming at output");
 check(!acceptsLink(junctionGraph.wires,{...retry,a:"破防后",start:"right"}),"no outgoing at input");
 check(acceptsLink(junctionGraph.wires,retry),"same direction allowed");
 check(cornerRole(junctionGraph.wires.filter(w=>w.id!==entry.id),"破防后","right")==="free","release corner");
@@ -588,9 +593,10 @@ let blocked=false;
 try{validate(joined);}catch(err){blocked=String(err).includes("同一种类型");}
 check(blocked,"reject mixed junction chain");
 for(const graph of [physicalExample(),endfield()]){
-  const links=graph.wires.filter(w=>["猛击消耗","碎甲消耗"].includes(w.a)&&w.out==="修改");
-  check(links.length===2 && links.every(w=>w.b==="破防消耗分接") &&
-    graph.wires.filter(w=>w.a==="破防消耗分接" && w.b==="破防").length===1,"single consumption trunk");
+  const inputs=graph.wires.filter(w=>w.b==="消耗破防");
+  check(inputs.length===(graph.bundled?1:2) && ["管理员","骏卫"].every(name=>inputs.some(w=>!graph.layers.find(l=>l.name===name)!.off.includes(w.id))) &&
+    graph.wires.filter(w=>w.a==="消耗破防" && w.b==="破防").length===1,"one shared stack reset");
+  check(!graph.blocks.some(b=>["破防消耗分接","猛击消耗","碎甲消耗"].includes(b.id)),"no legacy consumption branches");
 }
 
 const liftRoutes=lesson.wires.filter(w=>w.a==="击飞倒地分接");
@@ -630,3 +636,107 @@ for(const [v,i] of [[-3,0],[-2,1],[0.49,1],[0.5,2],[3.249,2],[3.25,3]]){
   check(i===0?sent.size===0:sent.size===1 && sent.has("区间"+i),"fractional dispatch "+v);
 }
 console.log("Directional junction and range checks passed");
+
+// The freeze gate has reciprocal links on different ports and two neighboring outputs sharing one input.
+const closePorts={sourceX:6,sourceY:0,targetX:74,targetY:8,sourcePosition:"right",targetPosition:"left"} as Parameters<typeof route>[0];
+const reciprocal=separate([{id:"read",source:"ice",target:"gate",sourceHandle:"active",targetHandle:"condition"},
+  {id:"clear",source:"gate",target:"ice",sourceHandle:"yes",targetHandle:"clear"}],[]);
+const shortPath=route(closePorts,reciprocal[0].data.lanes);
+check(shortPath.path.includes(" C") && shortPath.y>0 && shortPath.y<8,"near ports avoid gratuitous offset");
+check(!/[CQ]/.test(route({...closePorts,targetY:0}).path),"aligned sockets use a straight segment");
+const converging=separate(["yes","no"].map(id=>({id,source:"gate",sourceHandle:id,target:"merge",targetHandle:"top"})),
+  [{id:"gate",position:{x:0,y:0},data:{}}],()=>({source:[{id:"yes",x:2,y:20,width:12,height:12},{id:"no",x:18,y:20,width:12,height:12}]}));
+check(converging[0].data.lanes!.to!.across<0 && converging[1].data.lanes!.to!.across>0,"incoming lanes follow socket order rather than ID");
+
+// Reproduce the freeze gate's bottom-to-left return at several vertical offsets.
+for(const y of [10,40,72,100]){
+  const back=route({sourceX:166,sourceY:y+6,targetX:-6,targetY:40,
+    sourcePosition:"bottom",targetPosition:"left"} as Parameters<typeof route>[0],
+    {targetBox:{id:"freeze",l:-7,r:87,t:-7,b:87}});
+  const coords=back.path.match(/-?[0-9.]+/g)!.map(Number);
+  const xs=coords.filter((_,i)=>i%2===0),ys=coords.filter((_,i)=>i%2===1);
+  const left=xs.indexOf(Math.min(...xs)),bottom=ys.indexOf(Math.max(...ys));
+  check(xs.every((v,i)=>!i || (i<=left?v<=xs[i-1]+1e-6:v>=xs[i-1]-1e-6)) &&
+    ys.every((v,i)=>!i || (i<=bottom?v>=ys[i-1]-1e-6:v<=ys[i-1]+1e-6)),"no extra turns on freeze return");
+}
+
+// Four vertically stacked attacks feed the same left-facing socket.
+const heights=[0,80,160,240];
+const stacked=heights.map(y=>({id:String(y),position:{x:0,y},data:{},width:36,height:36}));
+stacked.push({id:"sink",position:{x:144,y:236},data:{},width:26,height:22});
+const incomingEdges=heights.map(y=>({id:String(y),source:String(y),target:"sink",sourceHandle:"out",targetHandle:"in"}));
+const bundled=separate(incomingEdges,stacked,id=>id==="sink"?
+  {target:[{id:"in",x:-6,y:5,width:12,height:12,position:"left"}]}:
+  {source:[{id:"out",x:12,y:30,width:12,height:12,position:"bottom"}]});
+for(const [i,edge] of bundled.entries()){
+  const r=route({sourceX:18,sourceY:heights[i]+42,targetX:138,targetY:247,
+    sourcePosition:"bottom",targetPosition:"left"} as Parameters<typeof route>[0],edge.data.lanes);
+  check(edge.data.lanes?.occupied?.length===i,"shared input knows its neighboring routes");
+  check(r.points.every((p,j)=>!j || p.x>=r.points[j-1].x-0.01),"no horizontal reversal in attack bundle");
+  check(!r.points.some(p=>heights.some(y=>p.x<40 && p.y>y && p.y<y+36)),"avoid intervening attack buttons");
+}
+console.log("Shared input routing checks passed");
+
+// A long diagonal entering the narrow gap between a gate and a register must not double back.
+for(const edge of [68,74,82,90]){
+  const wire=route({sourceX:325,sourceY:62,targetX:122,targetY:457,
+    sourcePosition:"bottom",targetPosition:"left"} as Parameters<typeof route>[0],{
+    targetBox:{id:"register",l:121,r:161,t:446,b:482},
+    obstacles:[{id:"gate",l:-7,r:edge,t:444,b:490}]});
+  const samples=wire.points;
+  check(samples.every(p=>p.y<444 || p.x>edge),"stay clear of neighboring gate");
+  for(let i=2;i<samples.length;i++){
+    const [a,b,c]=samples.slice(i-2,i+1);
+    const angle=Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(b.y-a.y,b.x-a.x);
+    check(Math.cos(angle)>.8,"smooth register approach");
+  }
+}
+
+// Bindings use weak event keys and are visible only down their own continuation.
+const bindings=new Engine(demo());
+const parentEvent=bindings.fire("cast",2);
+bindings.step(6);
+const targets=bindings.log.filter(row=>row.node==="key").map(row=>row.c);
+check(targets.length===2 && targets[0].eventKey!==targets[1].eventKey,"one key per target");
+check(!("indices" in parentEvent) && bindings.snapshot("key",parentEvent)===undefined,"no ancestor leak");
+for(const child of targets){
+  check(bindings.snapshots.get("key")!.get(child.eventKey)===child.current,"stored by event key");
+  check(!!child.parent && bindings.snapshot("key",child.parent)===undefined,"binding isolated from siblings");
+  check(bindings.read("key",{...child,current:2})===child.target,"binding survives context change");
+  bindings.run(bindings.block("key"),"执行",{...child,current:1});
+  const rebound=bindings.log.find(row=>row.node==="key")!.c;
+  check(bindings.read("key",rebound)===1 && bindings.read("key",child)===child.target,"nearest binding wins");
+  check(bindings.snapshot("r",rebound)===80,"ancestor register visible after rebinding");
+}
+bindings.step(90);
+check([3,4].every(id=>bindings.dictionary("hp").get(id)===405),"delayed hits retain separate bindings");
+const oldCast=demo();
+oldCast.blocks.push({id:"origin",k:"tap",label:"施法 ID",x:0,y:0,n:0});
+for(const w of oldCast.wires)if(w.b==="r" && w.port==="写入"){w.b="origin";w.port="执行";}
+oldCast.wires.push({id:"w4",a:"origin",out:"索引",b:"atk",port:"索引"},{id:"w5",a:"origin",out:"继续",b:"r",port:"写入"});
+check(upgradeCastSnapshot(oldCast) && !upgradeCastSnapshot(oldCast),"legacy timeline upgrade once");
+const restoredCast=new Engine(oldCast);
+restoredCast.fire("cast",1);
+restoredCast.step(6);
+check(restoredCast.dictionary("hp").get(3)===440,"legacy cast snapshot survives timeline delay");
+console.log("Index binding checks passed");
+
+// Both orange sockets face right. A nearby modifier must not force a late hairpin.
+for(const gap of [120,130,140,146,160]){
+  for(const reverse of [false,true]){
+    const start=reverse?[91,26]:[78,237],finish=reverse?[78,237]:[91,26];
+    const wire=route({sourceX:start[0]+6,sourceY:start[1],targetX:finish[0]+6,targetY:finish[1],
+      sourcePosition:"right",targetPosition:"right"} as Parameters<typeof route>[0],{
+      obstacles:[{id:"plus",l:gap,r:202,t:51,b:106},{id:"relay",l:19,r:66,t:144,b:190}]});
+    const pts=wire.points;
+    check(pts.every(p=>p.x<gap || p.y<51 || p.y>106),"clear modifier");
+    check(pts.every((p,i)=>i===0 || (p.y-pts[i-1].y)*(finish[1]-start[1])>=0),"no vertical reversal");
+    check(pts[1].x>pts[0].x && pts.at(-2)!.x>pts.at(-1)!.x,"outward and inward tangents");
+    let turns=0;
+    for(let i=2;i<pts.length;i++){
+      if((pts[i].x-pts[i-1].x)*(pts[i-1].x-pts[i-2].x)<0)turns++;
+    }
+    check(turns===1,"one smooth lateral turn");
+  }
+}
+console.log("Same-side socket routing checks passed");

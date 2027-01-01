@@ -58,13 +58,15 @@ export function resolveLink(c:Connection,lookup:(id:string)=>Block):Omit<Wire,"i
     ...(start?{start}:{}),...(end?{end}:{})};
 }
 
-/** Move the destination corner in place so dispatch order and layer permissions survive. */
+/** Move either junction corner in place so dispatch order and layer permissions survive. */
 export function reconnectJunction(g:Graph,link:Omit<Wire,"id">){
-  if(!link.end || !acceptsLink(g.wires,link))return false;
+  if((!link.start && !link.end) || !acceptsLink(g.wires,link))return false;
   const existing=g.wires.find(w=>w.a===link.a && w.b===link.b &&
-    w.out===link.out && w.start===link.start);
+    w.out===link.out && (link.start!==undefined || w.port===link.port));
   if(!existing)return false;
-  existing.end=link.end;
+  if(link.start)existing.start=link.start;
+  if(link.end)existing.end=link.end;
+  existing.port=link.port;
   return true;
 }
 

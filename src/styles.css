@@ -856,3 +856,19 @@ main > .library{
 .rangeSettings small{overflow-wrap:anywhere}
 .rangeSettings>button{margin-top:6px}
 .rangeSettings>button:disabled{opacity:.4;cursor:default}
+
+.graphLoading{
+  position:fixed;inset:0;margin:auto;padding:14px 19px;
+  transform:translate(calc((var(--library) - var(--inspector)) / 2),24px);
+  background:#17222f;color:#e5edf6;border:1px solid #405568;border-radius:7px;
+  box-shadow:0 8px 28px #0006;font-size:13px;
+}
+.simulation .graphLoading{--library:0px}
+.graphLoading::backdrop{background:#080f1975}
+.graphLoading span{display:flex;align-items:center;gap:10px}
+.graphLoading span::before{
+  content:"";width:16px;height:16px;border-radius:50%;border:2px solid #35505a;
+  border-top-color:#76e0ce;animation:graphLoadingSpin .75s linear infinite;
+}
+@keyframes graphLoadingSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.graphLoading span::before{animation:none}}

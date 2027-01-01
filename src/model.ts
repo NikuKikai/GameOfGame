@@ -301,7 +301,6 @@ export function demo(): Graph {
   put("tl", "timeline", "攻击时序", 160, 0, 6);
   put("self", "input", "自伤", 0, 400);
   put("instant", "timeline", "自伤时序", 160, 400, 0);
-  put("origin", "tap", "施法 ID", 336, 176);
   put("atk", "state", "攻击力", 336, 288, 120);
   put("ratio", "constant", "倍率", 336, 384, 1);
   put("power", "mul", "攻击 × 倍率", 480, 304, 0, "威力");
@@ -323,15 +322,14 @@ export function demo(): Graph {
     out: string,
     b: string,
     port: string,
-    id = "w" + wires.length,
+    // Preserve IDs after retiring the two legacy caster binding wires.
+    id = "w" + (wires.length + (wires.length>=4?2:0)),
   ) {
     wires.push({ a, out, b, port, id });
   }
   link("cast", "执行", "tl", "启动", "attack");
   link("self", "执行", "instant", "启动");
-  for (const id of ["tl", "instant"]) link(id, "开始", "origin", "执行");
-  link("origin", "索引", "atk", "索引");
-  link("origin", "继续", "r", "写入");
+  for (const id of ["tl", "instant"]) link(id, "开始", "r", "写入");
   link("atk", "值", "power", "左");
   link("ratio", "值", "power", "右");
   link("power", "值", "r", "值");
@@ -450,4 +448,27 @@ export function rangeLabel(values:number[],i:number){
 export function rangeIndex(values:number[],value:number){
   for(let i=values.length-1;i>=0;i--)if(value>=values[i])return i;
   return -1;
+}
+
+/** Keep the stock cast snapshot on the timeline event, shared by start and delayed beats. */
+export function upgradeCastSnapshot(g:Graph){
+  if(!g.blocks.some(b=>b.id==="origin" && b.k==="tap") ||
+    !g.blocks.some(b=>b.id==="r" && b.k==="register"))return false;
+  const links=g.wires.filter(w=>w.a==="origin" || w.b==="origin");
+  const starts=links.filter(w=>w.b==="origin" && w.out==="开始");
+  const write=links.find(w=>w.a==="origin" && w.b==="r" && w.port==="写入");
+  const index=links.find(w=>w.a==="origin" && w.b==="atk" && w.port==="索引");
+  if(links.length!==4 || !write || !index || !["tl","instant"].every(id=>starts.some(w=>w.a===id)))return false;
+  for(const w of starts){w.b="r";w.port="写入";}
+  for(const layer of g.layers){
+    for(const off of [layer.off,layer.receiveOff])if(off?.includes(write.id)){
+      for(const w of starts)if(!off.includes(w.id))off.push(w.id);
+    }
+    layer.off=layer.off.filter(id=>id!==write.id && id!==index.id);
+    if(layer.receiveOff)layer.receiveOff=layer.receiveOff.filter(id=>id!==write.id && id!==index.id);
+    delete layer.values.origin;
+  }
+  g.wires=g.wires.filter(w=>w!==write && w!==index);
+  g.blocks=g.blocks.filter(b=>b.id!=="origin");
+  return true;
 }

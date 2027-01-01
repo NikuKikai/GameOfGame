@@ -569,21 +569,47 @@ export function upgradeDamage(g: Graph) {
   return true;
 }
 
-/** Join the two stock stack writes once, retaining branch permissions and edited layouts. */
+/** Share the stock reset operation, leaving customized effects or extra branches untouched. */
 export function mergeConsumption(g:Graph){
-  const id="破防消耗分接";
-  const smash=g.blocks.find(b=>b.id==="猛击消耗");
-  if(!smash || g.consumptionMerged || g.blocks.some(b=>b.id===id))return false;
-  const links=g.wires.filter(w=>w.b==="破防" && w.out==="修改" && ["猛击消耗","碎甲消耗"].includes(w.a));
-  if(links.length!==2 || links[0].a===links[1].a)return false;
-  const small=g.blocks.some(b=>b.id==="预置冻结");
-  const x=smash.x-(small?160:80), y=smash.y+(small?-272:120);
-  const trunk="out-"+id;
-  g.blocks.push({id,k:"relay",label:id,x,y,n:0,channel:"effect",group:small?undefined:smash.group});
-  g.wires.push({id:trunk,a:id,out:"修改",b:"破防",port:"修改"});
-  for(const l of g.layers)for(const off of [l.off,l.receiveOff])
-    if(off && links.every(w=>off.includes(w.id)))off.push(trunk);
-  for(const w of links){w.b=id;w.end=w.a==="猛击消耗"?"bottom":"right";}
-  g.consumptionMerged=true;
+  const id="消耗破防", junction="破防消耗分接";
+  const names=["猛击消耗","碎甲消耗"];
+  const nodes=g.blocks.filter(b=>names.includes(b.id));
+  if(nodes.length!==2 || g.blocks.some(b=>b.id===id) ||
+    nodes.some(b=>b.k!=="effect" || b.fixed!==0 || b.n!==0 || b.label!==b.id) ||
+    g.layers.some(l=>names.some(name=>l.values[name]!==undefined && l.values[name]!==0)))return false;
+  const relay=g.blocks.find(b=>b.id===junction);
+  const trunk=g.wires.find(w=>w.a===junction && w.b==="破防" && w.out==="修改");
+  const old=new Set([...names,junction]);
+  const links=g.wires.filter(w=>old.has(w.a)||old.has(w.b));
+  if(links.length!==(relay?5:4) || (relay && (relay.k!=="relay" || !trunk)))return false;
+  const inputs:Wire[]=[],writes:Wire[]=[];
+  for(const name of names){
+    const input=links.find(w=>w.b===name && w.port==="执行" && w.a==="触发"+name.slice(0,2));
+    const write=links.find(w=>w.a===name && w.out==="修改" && w.b===(relay?junction:"破防"));
+    if(!input || !write)return false;
+    inputs.push(input);
+    writes.push(write);
+  }
+  const output=trunk??writes[0];
+  for(const layer of g.layers){
+    for(const off of [layer.off,layer.receiveOff]){
+      if(!off)continue;
+      const disabled=writes.map(w=>off.includes(w.id) || !!trunk && off.includes(trunk.id));
+      inputs.forEach((w,i)=>{if(disabled[i] && !off.includes(w.id))off.push(w.id);});
+      const keep=off.filter(key=>!writes.some(w=>w.id===key) && key!==output.id);
+      if(disabled.every(Boolean))keep.push(output.id);
+      off.splice(0,off.length,...keep);
+    }
+    for(const name of old)delete layer.values[name];
+  }
+  const reset=nodes.find(b=>b.id===names[0])!;
+  g.blocks=g.blocks.filter(b=>!old.has(b.id) || b===reset);
+  reset.id=reset.label=id;
+  for(const w of inputs)w.b=id;
+  g.wires=g.wires.filter(w=>!writes.includes(w) || w===output);
+  output.a=id;
+  delete output.start;
+  delete output.end;
+  delete g.consumptionMerged;
   return true;
 }

@@ -7,7 +7,6 @@ export type Context = {
   source: number;
   target: number;
   current: number;
-  indices: ReadonlyMap<string, number>;
   count: number;
   payload: number;
   fork?: Context;
@@ -60,7 +59,7 @@ export class Engine {
           new Map(g.units.map((u) => [u.id, this.param(b, u.id)])),
         );
       if (b.k === "timer") this.timers.set(b.id, new Map());
-      if (b.k === "register") this.snapshots.set(b.id, new WeakMap());
+      if (b.k === "register" || b.k === "tap") this.snapshots.set(b.id, new WeakMap());
     }
   }
   /** Add an instance without resetting other dictionaries, active timers or the frame clock. */
@@ -144,8 +143,9 @@ export class Engine {
   }
   /** Read the most recent ancestor snapshot. */
   snapshot(id: string, c?: Context): number | undefined {
-    while (c) {
-      const v = this.snapshots.get(id)?.get(c.eventKey);
+    const table=this.snapshots.get(id);
+    while (c && table) {
+      const v = table.get(c.eventKey);
       if (v !== undefined) return v;
       c = c.parent;
     }
@@ -162,8 +162,8 @@ export class Engine {
       case "constant":
         return n;
       case "tap": {
-        const key = c.indices.get(id);
-        if (key === undefined) throw Error(b.label + " 未经过该索引分接点");
+        const key = this.snapshot(id,c);
+        if (key === undefined) throw Error(b.label + " 当前事件及父事件均未绑定索引");
         return key;
       }
       case "reference":
@@ -237,7 +237,7 @@ export class Engine {
   remaining(id: string, actor: number) {
     return Math.max(0, (this.timers.get(id)?.get(actor)?.at ?? 0) - this.frame);
   }
-  /** Share one weak key across copies of the same signal, including index taps. */
+  /** Allocate a weak key for one event and its unchanged context copies. */
   private identity() {
     const eventKey = { id: ++this.serial };
     return { id: eventKey.id, eventKey };
@@ -250,7 +250,6 @@ export class Engine {
       current: u,
       target: u,
       source: u,
-      indices: new Map(),
       count: 1,
       payload: 0,
       counts: {},
@@ -324,13 +323,13 @@ export class Engine {
       case "relay":
         send(b.channel==="pulse"?"携值":"继续");
         break;
-      case "tap":
-        send("继续", {
-          ...c,
-          parent: c,
-          indices: new Map(c.indices).set(id, c.current),
-        });
+      case "tap": {
+        // Bind only the continuation. Siblings still see their own nearest ancestor.
+        const child={...c,parent:c,...this.identity()};
+        this.snapshots.get(id)!.set(child.eventKey,c.current);
+        send("继续",child);
         break;
+      }
       case "sample":
         send("携值", {
           ...c,
