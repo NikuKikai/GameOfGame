@@ -1,3 +1,4 @@
+import {t} from "../i18n";
 import { useRef, useState } from "react";
 import {FiGrid,FiPlus,FiTrash2,FiX} from "react-icons/fi";
 import type {Graph} from "../model";
@@ -10,6 +11,10 @@ const presets=[
 ];
 const custom=prefix+".graph.";
 type Entry={id:string;name:string};
+
+function displayName(item:Entry){
+  return item.id.startsWith(custom) ? item.name : t(item.name);
+}
 
 /** Store names separately so graph edits can use the existing autosave format. */
 function entries():Entry[]{
@@ -58,7 +63,7 @@ export function Gallery({slot,open}:{slot:string;open:(id:string,g?:Graph)=>void
         if(selected.id.startsWith(custom))localStorage.removeItem(selected.id+".name");
       }else{
         const name=input.current?.value.trim();
-        if(!name || all.some(p=>p.name===name))return setError("请填写不重复的图名");
+        if(!name || all.some(p=>p.name===name || displayName(p)===name))return setError(t("请填写不重复的图名"));
         const id=custom+crypto.randomUUID(),g=blank();
         localStorage.setItem(id+".name",name);
         localStorage.setItem(id,JSON.stringify(g));
@@ -69,22 +74,22 @@ export function Gallery({slot,open}:{slot:string;open:(id:string,g?:Graph)=>void
     }catch(err){setError(String(err));}
   }
   return <div className="panel gallery">
-    <h3><FiGrid/>图库
-      <button className="tool" aria-label="新建图" data-tip="新建图" onClick={()=>begin(false)}><FiPlus/></button>
-      <button className="tool" aria-label="删除图" disabled={!selected} data-tip={selected?"删除所选图":undefined} onClick={()=>begin(true)}><FiTrash2/></button>
+    <h3><FiGrid/>{t("图库")}
+      <button className="tool" aria-label={t("新建图")} data-tip={t("新建图")} onClick={()=>begin(false)}><FiPlus/></button>
+      <button className="tool" aria-label={t("删除图")} disabled={!selected} data-tip={selected?t("删除所选图"):undefined} onClick={()=>begin(true)}><FiTrash2/></button>
     </h3>
     <div className="list">{all.map(item=>
       <button key={item.id} className="row" aria-pressed={item.id===slot} onClick={()=>{if(item.id!==slot)open(item.id);}}>
-        {item.name}{presets.includes(item)&&<small>预设</small>}
+        {displayName(item)}{presets.includes(item)&&<small>{t("预设")}</small>}
       </button>)}</div>
     <dialog ref={dialog} className="galleryDialog">
       <form onSubmit={ev=>{ev.preventDefault();commit();}}>
-        <h3>{deleting?"删除图":"新建图"}<button type="button" className="tool" aria-label="关闭" onClick={()=>dialog.current?.close()}><FiX/></button></h3>
-        {deleting?<p>确定删除「{selected?.name}」？此操作无法撤销。</p>:
-          <input ref={input} placeholder="图名" maxLength={60} aria-label="图名" required/>}
+        <h3>{t(deleting?"删除图":"新建图")}<button type="button" className="tool" aria-label={t("关闭")} onClick={()=>dialog.current?.close()}><FiX/></button></h3>
+        {deleting?<p>{t("确定删除「{0}」？",selected && displayName(selected))}{t("此操作无法撤销。")}</p>:
+          <input ref={input} placeholder={t("图名")} maxLength={60} aria-label={t("图名")} required/>}
         {error&&<p role="alert">{error}</p>}
-        <footer><button type="button" onClick={()=>dialog.current?.close()}>取消</button>
-          <button type="submit" className={deleting?"danger":"action"}>{deleting?"删除":"创建"}</button></footer>
+        <footer><button type="button" onClick={()=>dialog.current?.close()}>{t("取消")}</button>
+          <button type="submit" className={deleting?"danger":"action"}>{t(deleting?"删除":"创建")}</button></footer>
       </form>
     </dialog>
   </div>;

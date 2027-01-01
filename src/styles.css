@@ -748,9 +748,42 @@ header .idViews button[aria-pressed="true"] { color: #92ebd5; background: #21463
 .simControls button{flex:auto;justify-content:center;padding:5px 6px;font-variant-numeric:tabular-nums}
 .inspector h3 select{margin-left:auto;width:105px;font-size:12px;padding:2px 4px}
 .topTools{display:flex;position:relative;gap:3px;border-left:1px solid var(--line);padding-left:6px}
-.topTools button{font-size:16px;padding:5px}
+.topTools > button{font-size:16px;padding:5px}
+.popupSurface {
+  background: #1c2936;
+  color: #e5edf6;
+  border: 1px solid #3a5067;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0006;
+  padding: 16px;
+  font: 400 13px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  white-space: normal;
+}
+.popupMenu {
+  display: grid;
+  gap: 2px;
+  width: 168px;
+  max-height: 42vh;
+  overflow: auto;
+  padding: 5px;
+}
+.popupMenu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+  min-height: 34px;
+  padding: 6px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.popupMenu button[aria-checked="true"] { background: #21463f; color: #92ebd5; }
+.popupSurface :is(button,a):focus-visible { outline: 2px solid #92ebd5; outline-offset: -2px; }
 header .topTools > button:hover{background:#29394a}
-.toolPopover{position:absolute;right:0;top:calc(100% + 8px);min-width:140px;background:#1c2936;padding:12px;border:1px solid #3a5067;border-radius:5px;box-shadow:0 5px 16px #0006;z-index:100}
+.toolPopover,.spawnList{position:absolute;right:0;top:calc(100% + 8px);z-index:100}
 header{position:relative;z-index:6}
 header .modeSwitch button svg,.topTools button svg{display:block}
 @media(max-width:1100px){header:has(.modeSwitch) strong{display:none}}
@@ -778,23 +811,23 @@ main > .library{
 .library .list{max-height:none;flex:1}
 .library .catalog{flex:1}
 .emptyProperties{font-size:12px;color:#879aae;margin:14px 4px}
-.keyDialog{width:min(448px,92vw);padding:0;background:#151f2a;color:#e5edf6;border:1px solid #3a5067;border-radius:10px;white-space:normal;box-shadow:0 18px 80px #0008}
+.keyDialog{width:min(480px,92vw);padding:0}
 .keyDialog::backdrop{background:#030913a8}
-.keyDialog>div{padding:17px 20px 20px}
-.keyDialog h2{display:flex;align-items:center;justify-content:space-between;font-size:16px;margin:0 0 12px}
+.keyDialog>div{padding:16px}
+.keyDialog h2{display:flex;align-items:center;justify-content:space-between;font-size:15px;margin:0 0 12px}
+.keyDialog h2 button{border:0;background:transparent;padding:6px;font-size:16px}
 .keyDialog h3{color:#9eb2c7;margin-top:12px}
 .portKey,.portKey span,.lineKey{display:flex;align-items:center;gap:9px}
 .portKey{justify-content:space-between;flex-wrap:wrap;font-size:12px}
 .pinKey{width:9px;height:9px;border:1.5px solid #5fc4ea}
 .pin0{border-radius:50%}.pin2{background:#5fc4ea}
-.lineKey{padding:9px 0;border-top:1px solid #283745;font-size:12px}
-.lineKey b{min-width:65px;font-weight:500}
+.lineKey{display:grid;grid-template-columns:18% 25% 1fr;padding:9px 0;border-top:1px solid #3a5067;font-size:12px}
+.lineKey svg{max-width:100%}
+.lineKey b{font:inherit;font-weight:500;color:inherit;margin:0;overflow-wrap:anywhere}
 .lineKey span{color:#afc1d4}
 .unitsPanel .world{margin-left:auto;font-size:11px;padding:1px 7px;gap:4px}
 .spawn{position:relative;display:block}
-.spawnList{position:absolute;top:calc(100% + 5px);right:0;z-index:5;display:grid;min-width:150px;max-height:42vh;overflow:auto;padding:4px;background:#111923;border:1px solid #354559;border-radius:6px;box-shadow:0 8px 24px #0006}
-.spawnList button{background:transparent;border:0;text-align:left;justify-content:start;font-weight:400}
-.spawnList button:hover{background:#24384a}
+.spawnList{max-width:calc(var(--inspector) - 16px)}
 .unitGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .unitCard{display:flex;min-height:128px;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:6px;background:#101821;border-color:#2e4051;font-size:11px;line-height:15px;text-align:left;font-variant-numeric:tabular-nums}
 .unitCard[aria-pressed=true]{border-color:#54c7b1;background:#163335}
@@ -830,7 +863,8 @@ main > .library{
 .authorInfo b{margin:0;color:#edf4fc;font-size:15px}
 .authorInfo a{display:block;text-decoration:none;color:#92d9ec;margin-top:4px}
 .authorInfo a:hover{text-decoration:underline}
-.authorInfo nav{grid-column:1/-1;display:flex;justify-content:space-around;border-top:1px solid var(--line);padding-top:6px}
+.authorInfo nav{grid-column:1/-1;display:flex;justify-content:space-around;border-top:1px solid #3a5067;padding-top:6px}
+.unitName{flex-wrap:wrap;row-gap:0}
 .unitName strong{font-size:12px}
 .unitName small{font-size:10px}
 .unitStat{font-size:10px;gap:1px}

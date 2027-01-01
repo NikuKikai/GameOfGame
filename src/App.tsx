@@ -1,7 +1,8 @@
+import {t,help,errorText,languages,setLocale,useLocale} from "./i18n";
 import {flushSync} from "react-dom";
 import {Gallery,prefix} from "./view/Gallery";
 import { acceptsLink,cornerRole,reconnectJunction, migrateCorners, corners, junction, resolveLink } from "./view/junction";
-import { Legend, Roster } from "./view/WorkspacePanels";
+import { Legend, Roster, navigateMenu } from "./view/WorkspacePanels";
 import { body, regions, placement, place, type Region } from "./view/frames";
 import { HoverTip } from "./view/HoverTip";
 import { compactRoutes, physicalExample, removeUnusedSignals } from "./physicalExample";
@@ -132,7 +133,7 @@ function MovingIndex({ dot, path }: { dot: Dot; path: string }) {
       }}
     >
       <title>
-        信号 {dot.event} · #{dot.source} → #{dot.actor}
+        {t("信号")} {dot.event} · #{dot.source} → #{dot.actor}
       </title>
       <circle
         r="14"
@@ -170,6 +171,7 @@ function NodeShape({
   selected,
   id,
 }: Pick<NodeProps<View>, "data" | "selected" | "id">) {
+  useLocale();
   const { b, value, progress, inputs, outputs, active } = data;
   const resize = useContext(Resize);
   const operatorType: OperatorType | undefined = (
@@ -266,7 +268,7 @@ function NodeShape({
     const data: FormalNodeData = {
       nodeId: id,
       resize,
-      label: b.label,
+      label: t(b.label),
       operatorType,
       kind:
         b.k === "reference"
@@ -372,7 +374,7 @@ function NodeShape({
             <span className="specialSymbol">{symbol}</span>
           )}
           <div className="externalLabel">
-            {b.label}
+            {t(b.label)}
             {b.k === "space" ? " · " + value : ""}
           </div>
           {sockets()}
@@ -468,10 +470,10 @@ function Parameter({
 }) {
   return kind === "effect" ? (
     <select value={value} onChange={(ev) => change(ev.target.value)}>
-      {placeholder !== undefined && <option value="">使用默认</option>}
+      {placeholder !== undefined && <option value="">{t("使用默认")}</option>}
       {["扣除", "赋值", "增加", "乘以"].map((name, i) => (
         <option key={name} value={i - 1}>
-          {name}
+          {t(name)}
         </option>
       ))}
     </select>
@@ -639,25 +641,25 @@ function groupFrames(status: ReturnType<typeof placement>, frames: Region[], nod
         left:r.x, top:r.y,width:r.width,height:r.height
       }}>
         {editing === name ?
-          <input className="frameName" aria-label="分组名称" defaultValue={name}
+          <input className="frameName" aria-label={t("分组名称")} defaultValue={t(name)}
             autoFocus onFocus={ev => ev.currentTarget.select()}
             onKeyDown={ev => {
               ev.stopPropagation();
-              if (ev.key === "Escape") ev.currentTarget.value = name;
+              if (ev.key === "Escape") ev.currentTarget.value = t(name);
               if (["Enter","Escape"].includes(ev.key)) ev.currentTarget.blur();
             }}
             onBlur={ev => {
               setEditing("");
               const next = ev.currentTarget.value.trim();
-              if (!next || next === name) return;
+              if (!next || next === t(name)) return;
               layout(g => {
                 if (g.frames?.some(f=>f.name===next) || g.blocks.some(n => n.group === next)) throw Error("已有同名分组");
                 for (const n of g.blocks) if (n.group === name) n.group = next;
                 for (const frame of g.frames ?? []) if (frame.name === name) frame.name = next;
               });
             }} /> :
-          <span className="frameName" data-tip="点击重命名" onClick={() => setEditing(name)}>{name}</span>}
-        {!nodesInGroup(name) && <button className="emptyFrame" aria-label="删除空分组" onClick={()=>layout(g=>{g.frames=g.frames?.filter(a=>a.name!==name);})}>×</button>}
+          <span className="frameName" data-tip={t("点击重命名")} onClick={() => setEditing(name)}>{t(name)}</span>}
+        {!nodesInGroup(name) && <button className="emptyFrame" aria-label={t("删除空分组")} onClick={()=>layout(g=>{g.frames=g.frames?.filter(a=>a.name!==name);})}>×</button>}
         {["n","s","e","w","nw","ne","sw","se"].map(dir =>
           <i key={dir} className={"frameGrip " + dir}
             onPointerDown={ev => start(ev, f, dir.length === 2 ? dir : "")} />
@@ -675,18 +677,18 @@ function TargetPanel({ engine: e }: { engine: Engine }) {
   return (
     <div className="panel targetStats">
       <h3>
-        训练目标<small>生命 {+val("生命").toFixed(1)}</small>
+        {t("训练目标")}<small>{t("生命")} {+val("生命").toFixed(1)}</small>
       </h3>
       <div>
-        {e.state.has("附着") && <>附着{" "}
+        {e.state.has("附着") && <>{t("附着")}{" "}
         <b>
-          {val("层数") ? arts[val("附着") - 1] + " × " + val("层数") : "无"}
+          {val("层数") ? t(arts[val("附着") - 1]) + " × " + val("层数") : t("无")}
         </b></>}
-        　破防 <b>{val("破防")}</b>　失衡 <b>{val("失衡值")}</b>
+        　{t("破防")} <b>{val("破防")}</b>　{t("失衡")} <b>{val("失衡值")}</b>
       </div>
       {active.map((b) => (
         <div key={b.id}>
-          {b.label}
+          {t(b.label)}
           {b.id === "腐蚀" ? " −" + Math.round(val("减抗") * 100) + "%" : ""}
           <small>{(e.remaining(b.id, targetId) / 30).toFixed(1)} s</small>
         </div>
@@ -775,11 +777,13 @@ function download(g: Graph) {
 }
 /** Edit one shared model and inspect its independent execution contexts. */
 export default function App() {
+  const locale=useLocale();
   const [slot, setSlot] = useState(key + ".physical");
   const [e, set] = useState(() => new Engine(load(slot, physicalExample))),
     g = e.g;
   const [simulation, simulate] = useState(false);
   const [popup, showPopup] = useState<"language"|"info"|null>(null);
+  const languageButton=useRef<HTMLButtonElement>(null);
   const [globalFocus,setOverview]=useState(false);
   const overview=globalFocus || !g.units.length;
   const deletion=useRef<HTMLDialogElement>(null);
@@ -1109,7 +1113,7 @@ export default function App() {
   }
   /** Create a fresh or cloned layer and keep new routes local. */
   function newLayer() {
-    const name = prompt("新模板名称")?.trim();
+    const name = prompt(t("新模板名称"))?.trim();
     if (!name || g.layers.some((a) => a.name === name)) return;
     edit((d) =>
       d.layers.push(
@@ -1194,11 +1198,11 @@ export default function App() {
         </strong>
         <button onClick={() => download(g)}>
           <FiDownload />
-          导出
+          {t("导出")}
         </button>
         <label className="file">
           <FiUpload />
-          导入
+          {t("导入")}
           <input
             hidden
             type="file"
@@ -1213,30 +1217,30 @@ export default function App() {
             }}
           />
         </label>
-        {!simulation && l && <div className="idViews" role="group" aria-label="图层权限">
+        {!simulation && l && <div className="idViews" role="group" aria-label={t("图层权限")}>
           {(["all","use","receive"] as const).map(id =>
             <button key={id} aria-pressed={view === id} onClick={() => setView(id)}
-              data-tip={{all:"使用与接收的并集，双击同时开关", use:"作为发起者允许使用的连线",receive:"允许接收其他发起者作用的连线"}[id]}>
-              {{all:"全部",use:"使用",receive:"接收"}[id]}
+              data-tip={t({all:"使用与接收的并集，双击同时开关", use:"作为发起者允许使用的连线",receive:"允许接收其他发起者作用的连线"}[id])}>
+              {t({all:"全部",use:"使用",receive:"接收"}[id])}
             </button>)}
         </div>}
         {!simulation && <div className="snapGroup">
           <button
             aria-pressed={snap}
             onClick={() => setSnap(!snap)}
-            data-tip="网格吸附"
+            data-tip={t("网格吸附")}
           >
             <FiGrid />
-            吸附
+            {t("吸附")}
           </button>
         </div>}
         <span className="grow" />
         {msg && (
           <div className="error" role="alert" onClick={() => note("")}>
-            {msg}
+            {errorText(msg)}
           </div>
         )}
-        <div className="modeSwitch idViews" role="group" aria-label="工作模式">
+        <div className="modeSwitch idViews" role="group" aria-label={t("工作模式")}>
           {[false,true].map(on=><button key={String(on)} aria-pressed={simulation===on}
             onClick={()=>{
               if(on===simulation)return;
@@ -1244,22 +1248,39 @@ export default function App() {
               animation.current.dots=[];
 
               simulate(on);
-            }}>{on?<FiActivity/>:<FiEdit3/>}{on?"模拟运行":"编辑模板"}</button>)}
+            }}>{on?<FiActivity/>:<FiEdit3/>}{t(on?"模拟运行":"编辑模板")}</button>)}
         </div>
         <div className="topTools" onBlur={ev=>{if(!ev.currentTarget.contains(ev.relatedTarget))showPopup(null);}}
-          onKeyDown={ev=>{if(ev.key==="Escape")showPopup(null);}}>
+          onKeyDown={ev=>{
+            if(ev.key==="Escape"){
+              if(popup==="language")languageButton.current?.focus();
+              showPopup(null);
+            }
+          }}>
           <Legend/>
-          <button aria-label="语言" data-tip="语言" aria-expanded={popup==="language"}
+          <button ref={languageButton} aria-label={t("语言")} data-tip={popup==="language"?undefined:t("语言")}
+            aria-haspopup="menu" aria-expanded={popup==="language"}
             onClick={()=>showPopup(popup==="language"?null:"language")}><FiGlobe/></button>
-          <button aria-label="信息" data-tip="信息" aria-expanded={popup==="info"}
+          <button aria-label={t("信息")} data-tip={t("信息")} aria-expanded={popup==="info"}
             onClick={()=>showPopup(popup==="info"?null:"info")}><FiInfo/></button>
-          {popup==="language" && <div className="toolPopover">✓ 简体中文</div>}
-          {popup==="info" && <div className="toolPopover authorInfo" role="dialog" aria-label="作者信息">
+          {popup==="language" && <div className="toolPopover popupSurface popupMenu" role="menu" aria-label={t("语言选项")}
+            onKeyDown={navigateMenu}>
+            {Object.entries(languages).map(([code,label])=>
+              <button key={code} lang={code} role="menuitemradio" aria-checked={locale===code}
+                autoFocus={locale===code} tabIndex={-1} onClick={()=>{
+                  setLocale(code as keyof typeof languages);
+                  showPopup(null);
+                  languageButton.current?.focus();
+                }}>
+                {label}{locale===code && <span aria-hidden="true">✓</span>}
+              </button>)}
+          </div>}
+          {popup==="info" && <div className="toolPopover popupSurface authorInfo" role="dialog" aria-label={t("作者信息")}>
             <img src="./profile/avatar.webp" width="60" height="60" alt="肉機械"/>
             <div><b>肉機械</b> <small>NikuKikai</small>
               <a href="mailto:nikukikai@gmail.com">nikukikai@gmail.com</a>
             </div>
-            <nav><a href="https://nikukikai.art/" target="_blank" rel="noreferrer">个人主页 ↗</a>
+            <nav><a href="https://nikukikai.art/" target="_blank" rel="noreferrer">{t("个人主页 ↗")}</a>
               <a href="https://x.com/NikuKikai" target="_blank" rel="noreferrer">X / Twitter ↗</a></nav>
           </div>}
         </div>
@@ -1273,23 +1294,23 @@ export default function App() {
         <div className="panel">
           <h3>
             <FiLayers />
-            模板库
+            {t("模板库")}
             <button
               className="tool"
               onClick={newLayer}
-              data-tip={l ? "复制模板" : "新建模板"}
-              aria-label={l ? "复制模板" : "新建模板"}
+              data-tip={t(l ? "复制模板" : "新建模板")}
+              aria-label={t(l ? "复制模板" : "新建模板")}
             >
               {l ? <FiCopy /> : <FiPlus />}
             </button>
-            <button className="tool" aria-label="删除模板" disabled={!l} data-tip={l?"删除模板":undefined}
+            <button className="tool" aria-label={t("删除模板")} disabled={!l} data-tip={l?t("删除模板"):undefined}
               onClick={()=>deletion.current?.showModal()}><FiTrash2/></button>
           </h3>
           <dialog className="galleryDialog" ref={deletion}>
-            <h3>删除模板</h3>
-            <p>确定删除「{template}」吗？{associated>0 && "将同时删除 "+associated+" 个关联实例。"}此操作无法撤销。</p>
-            <footer><button autoFocus onClick={()=>deletion.current?.close()}>取消</button>
-              <button className="danger" onClick={deleteTemplate}>删除</button></footer>
+            <h3>{t("删除模板")}</h3>
+            <p>{t("确定删除「{0}」？",t(template))}{associated>0 && t("将同时删除 {0} 个关联实例。",associated)}{t("此操作无法撤销。")}</p>
+            <footer><button autoFocus onClick={()=>deletion.current?.close()}>{t("取消")}</button>
+              <button className="danger" onClick={deleteTemplate}>{t("删除")}</button></footer>
           </dialog>
           <div className="list">
             {["", ...g.layers.map((a) => a.name)].map((a) => (
@@ -1303,7 +1324,7 @@ export default function App() {
                 }}
               >
                 {a ? <FiBox /> : <FiGrid />}
-                {a || "全局结构"}
+                {t(a || "全局结构")}
               </button>
             ))}
           </div>
@@ -1311,7 +1332,7 @@ export default function App() {
         <div className="panel">
           <h3>
             <FiGrid />
-            节点库
+            {t("节点库")}
           </h3>
           <div className="catalog">
             <Preview.Provider value={true}>
@@ -1319,7 +1340,7 @@ export default function App() {
                 <details key={name} open={i < 4}>
                   <summary>
                     <FiChevronRight />
-                    {name}
+                    {t(name)}
                   </summary>
                   <div className="palette">
                     {kinds.map((k) => (
@@ -1327,10 +1348,10 @@ export default function App() {
                         key={k}
                         draggable onDragStart={ev=>{ev.dataTransfer.setData("application/x-game-node",k);ev.dataTransfer.effectAllowed="copy";}}
                         onClick={() => add(k)}
-                        data-tip={nodeHelp[k]} aria-description={nodeHelp[k]}
+                        data-tip={help(k,nodeHelp[k])} aria-description={help(k,nodeHelp[k])}
                       >
                         <Thumbnail kind={k} />
-                        {titles[k]}
+                        {t(titles[k])}
                       </button>
                     ))}
                   </div>
@@ -1347,9 +1368,9 @@ export default function App() {
           const k=ev.dataTransfer.getData("application/x-game-node") as Kind;
           if(Object.hasOwn(titles,k)) add(k,flow.screenToFlowPosition({x:ev.clientX,y:ev.clientY}));
         }}>
-        <dialog ref={loading} className="graphLoading" aria-label="正在加载画布"
+        <dialog ref={loading} className="graphLoading" aria-label={t("正在加载画布")}
           onCancel={ev=>ev.preventDefault()}>
-          <span role="status">正在加载画布…</span>
+          <span role="status">{t("正在加载画布…")}</span>
         </dialog>
         <Resize.Provider value={resizeTimeline}>
           <Canvas
@@ -1442,7 +1463,7 @@ export default function App() {
                   setMenu(null);
                 }}
               >
-                {name}
+                {t(name)}
               </button>
             ))}
           </div>
@@ -1451,13 +1472,13 @@ export default function App() {
       <aside className="inspector">
         {simulation && <>
         <div className="panel">
-          <h3><FiActivity/>模拟运行<small>{e.frame} f</small></h3>
+          <h3><FiActivity/>{t("模拟运行")}<small>{e.frame} f</small></h3>
           <div className="simControls">
 
 
         <button
-          data-tip="重置模拟"
-          aria-label="重置模拟"
+          data-tip={t("重置模拟")}
+          aria-label={t("重置模拟")}
           onClick={() => edit(() => {})}
         >
           <FiRotateCcw />
@@ -1468,7 +1489,7 @@ export default function App() {
           </button>
         ))}
         <button
-          aria-label={playing ? "暂停" : "播放"}
+          aria-label={t(playing ? "暂停" : "播放")}
           aria-pressed={playing}
           onClick={() => P(!playing)}
         >
@@ -1491,14 +1512,14 @@ export default function App() {
         <div className="panel">
           <h3>
             <FiSliders />
-            实例属性
+            {t("实例属性")}
             <small>
-              #{unit} · {u.layer}
+              #{unit} · {t(u.layer)}
             </small>
           </h3>
           {(["team", "position"] as const).map((k) => (
             <label key={k}>
-              {k === "team" ? "队伍" : "位置"}{" "}
+              {t(k === "team" ? "队伍" : "位置")}{" "}
               <input
                 type="number"
                 value={u[k]}
@@ -1517,7 +1538,7 @@ export default function App() {
           <div className="panel">
             <h3>
               <FiActivity />
-              输入
+              {t("输入")}
             </h3>
             <div className="actions">
               {inputsForUnit.map((a) => (
@@ -1526,7 +1547,7 @@ export default function App() {
                   className="action"
                   onClick={() => fire(a.id)}
                 >
-                  {a.label}
+                  {t(a.label)}
                 </button>
               ))}
             </div>
@@ -1534,32 +1555,32 @@ export default function App() {
         )}
         </>}
         {b && <div className="panel">
-          <h3><FiCpu/>节点属性<small>{titles[b.k]}</small></h3>
-          <p>{b.label}</p>
+          <h3><FiCpu/>{t("节点属性")}<small>{t(titles[b.k])}</small></h3>
+          <p>{t(b.label)}</p>
           {(b.k==="state" || b.k==="reference") && <div className="dictionary">
-            <div><span>实例 ID</span><span>模板</span><span>当前值</span></div>
+            <div><span>{t("实例 ID")}</span><span>{t("模板")}</span><span>{t("当前值")}</span></div>
             {[...e.dictionary(b.id)].map(([id,v])=>
               <div key={id} className={!overview && id===unit?"current":""}>
-                <span>#{id}</span><span>{e.unit(id).layer}</span><span>{+v.toFixed(3)}</span>
+                <span>#{id}</span><span>{t(e.unit(id).layer)}</span><span>{+v.toFixed(3)}</span>
               </div>)}
           </div>}
-          {!overview && b.k==="timer" && <p>剩余 {e.remaining(b.id,unit)} 帧</p>}
-          {!overview && b.k==="constant" && <p>数值 {e.param(b,unit)}</p>}
+          {!overview && b.k==="timer" && <p>{t("剩余")} {e.remaining(b.id,unit)} {t("帧")}</p>}
+          {!overview && b.k==="constant" && <p>{t("数值")} {e.param(b,unit)}</p>}
         </div>}
-        {w && <div className="panel"><h3>连线属性</h3>{e.block(w.a).label} · {w.out} → {e.block(w.b).label} · {w.port}</div>}
+        {w && <div className="panel"><h3>{t("连线属性")}</h3>{t(e.block(w.a).label)} · {t(w.out)} → {t(e.block(w.b).label)} · {t(w.port)}</div>}
         </>}
         {!simulation && (
           <div className="panel properties">
             <h3>
               <FiCpu />
-              {w ? "连线属性" : multi.length>1?"选区":"节点属性"}
-              {b && <small>{b.k==="le"?comparisons[b.comparison??"le"]:titles[b.k]}</small>}
+              {t(w ? "连线属性" : multi.length>1?"选区":"节点属性")}
+              {b && <small>{b.k==="le"?comparisons[b.comparison??"le"]:t(titles[b.k])}</small>}
             </h3>
-            {!multi.length && <p className="emptyProperties">请选择节点查看属性</p>}
+            {!multi.length && <p className="emptyProperties">{t("请选择节点查看属性")}</p>}
             {multi.length > 1 && (
               <button
                 onClick={() => {
-                  const name = prompt("区域名");
+                  const name = prompt(t("区域名"));
                   if (name) {
                     edit(d=>{
                       const all=flow.getNodes() as View[];
@@ -1574,18 +1595,18 @@ export default function App() {
                   }
                 }}
               >
-                分组所选 {multi.length} 节点
+                {t("分组所选 {0} 节点",multi.length)}
               </button>
             )}
             {b && (
               <>
                 <div className="nameField">
-                  <label htmlFor="nodeName">名称</label>
-                  <input id="nodeName" value={b.label}
+                  <label htmlFor="nodeName">{t("名称")}</label>
+                  <input id="nodeName" value={t(b.label)}
                     onChange={(ev) => patch({ label: ev.target.value })} />
-                  <button className="tool" aria-label="显示节点标题"
+                  <button className="tool" aria-label={t("显示节点标题")}
                     aria-pressed={!b.hideLabel}
-                    data-tip={b.hideLabel ? "显示标题" : "隐藏标题"}
+                    data-tip={t(b.hideLabel ? "显示标题" : "隐藏标题")}
                     onClick={() => edit(d => {
                       d.blocks.find(n => n.id === b.id)!.hideLabel = !b.hideLabel;
                     }, true)}>
@@ -1594,7 +1615,7 @@ export default function App() {
                 </div>
                 {b.k === "reference" && (
                   <label>
-                    共享状态
+                    {t("共享状态")}
                     <select
                       value={b.ref}
                       onChange={(ev) =>
@@ -1608,7 +1629,7 @@ export default function App() {
                         .filter((x) => x.k === "state")
                         .map((x) => (
                           <option key={x.id} value={x.id}>
-                            {x.label}
+                            {t(x.label)}
                           </option>
                         ))}
                     </select>
@@ -1616,16 +1637,16 @@ export default function App() {
                 )}
                 {b.k === "le" && (
                   <label>
-                    比较方式
+                    {t("比较方式")}
                     <select value={b.comparison ?? "le"} onChange={ev => {
                       const comparison=ev.target.value as keyof typeof comparisons;
                       patch({comparison,label:Object.values<string>(comparisons).includes(b.label)?comparisons[comparison]:b.label});
                     }}>
-                      <option value="le">≤ 小于等于</option>
-                      <option value="ge">≥ 大于等于</option>
-                      <option value="eq">= 等于</option>
-                      <option value="lt">&lt; 小于</option>
-                      <option value="gt">&gt; 大于</option>
+                      <option value="le">{t("≤ 小于等于")}</option>
+                      <option value="ge">{t("≥ 大于等于")}</option>
+                      <option value="eq">{t("= 等于")}</option>
+                      <option value="lt">{t("< 小于")}</option>
+                      <option value="gt">{t("> 大于")}</option>
                     </select>
                   </label>
                 )}
@@ -1641,10 +1662,10 @@ export default function App() {
                   })}/>}
                 {literalPort(b.k) && (
                   <label>
-                    {b.k === "le" ? "固定阈值" : b.k === "effect" ? "固定作用量" : "固定右值"}
+                    {t(b.k === "le" ? "固定阈值" : b.k === "effect" ? "固定作用量" : "固定右值")}
                     <input key={b.id} type="number" step="any"
                       disabled={fixedConnected}
-                      placeholder={fixedConnected ? "已接线" : "留空使用端口"}
+                      placeholder={t(fixedConnected ? "已接线" : "留空使用端口")}
                       defaultValue={b.fixed ?? ""}
                       onChange={ev => {
                         const input = ev.currentTarget;
@@ -1654,7 +1675,7 @@ export default function App() {
                   </label>
                 )}
                 {b.k==="state" && <>
-                  <label>{l ? l.name+" · 创建值" : "未指定时的创建值"}
+                  <label>{l ? t(l.name)+" · "+t("创建值") : t("未指定时的创建值")}
                     <Parameter kind="state" value={l ? l.values[b.id] ?? "" : b.n} placeholder={b.n}
                       change={v=>edit(d=>{
                         if(!l){d.blocks.find(n=>n.id===b.id)!.n=Number(v);return;}
@@ -1667,7 +1688,7 @@ export default function App() {
                 {fields[b.k] && (
                   <>
                     <label>
-                      {fields[b.k]}
+                      {t(fields[b.k]!)}
                       <Parameter
                         kind={b.k}
                         value={b.n}
@@ -1676,7 +1697,7 @@ export default function App() {
                     </label>
                     {l && (
                       <label>
-                        {layer} 覆盖
+                        {t(layer??"")} {t("覆盖")}
                         <Parameter
                           kind={b.k}
                           value={l.values[b.id] ?? ""}
@@ -1697,10 +1718,10 @@ export default function App() {
                 )}
                 {b.k === "timeline" && (
                   <label>
-                    额外触发帧
+                    {t("额外触发帧")}
                     <input
                       key={b.id}
-                      placeholder="如 3, 9"
+                      placeholder={t("如 3, 9")}
                       defaultValue={b.beats?.join(",")}
                       onBlur={(ev) =>
                         patch({
@@ -1718,21 +1739,21 @@ export default function App() {
 
                 <button className="danger" onClick={remove}>
                   <FiTrash2 />
-                  删除节点
+                  {t("删除节点")}
                 </button>
               </>
             )}
             {w && (
               <>
                 <p>
-                  {e.block(w.a).label} / {w.out} → {e.block(w.b).label} /{" "}
-                  {w.port}
+                  {t(e.block(w.a).label)} / {t(w.out)} → {t(e.block(w.b).label)} /{" "}
+                  {t(w.port)}
                 </p>
                 {l && <>
                   <button aria-pressed={!l.off.includes(w.id)}
-                    onClick={() => toggle(w.id,"use")}>使用</button>
+                    onClick={() => toggle(w.id,"use")}>{t("使用")}</button>
                   <button aria-pressed={!l.receiveOff?.includes(w.id)}
-                    onClick={() => toggle(w.id,"receive")}>接收</button>
+                    onClick={() => toggle(w.id,"receive")}>{t("接收")}</button>
                 </>}
                 {(["pulse","trigger"].includes(mode(w.out)) ? ["relay","tap"] as const : ["relay"] as const).map(kind => (
                   <button key={kind}
@@ -1774,12 +1795,12 @@ export default function App() {
                       S(id);
                     }}
                   >
-                    插入{titles[kind]}点
+                    {t(kind==="relay"?"插入分接点":"插入索引绑定点")}
                   </button>
                 ))}
                 <button className="danger" onClick={remove}>
                   <FiTrash2 />
-                  删除连线
+                  {t("删除连线")}
                 </button>
               </>
             )}
@@ -1797,12 +1818,12 @@ function RangeSettings({limits,apply}:{limits:number[];apply:(values:number[])=>
   const values=rows.map(Number);
   const ok=rows.every(v=>v.trim()) && validLimits(values);
   return <div className="rangeSettings">
-    <h3>区间下限<button className="tool" aria-label="添加区间" onClick={()=>setRows([...rows,String(values.at(-1)!+1)])}><FiPlus/></button>
-      <button className="tool" aria-label="删除末段" disabled={rows.length===1} onClick={()=>setRows(rows.slice(0,-1))}><FiTrash2/></button></h3>
-    {rows.map((v,i)=><label key={i}>第 {i+1} 段<input type="number" step="any" value={v}
+    <h3>{t("区间下限")}<button className="tool" aria-label={t("添加区间")} onClick={()=>setRows([...rows,String(values.at(-1)!+1)])}><FiPlus/></button>
+      <button className="tool" aria-label={t("删除末段")} disabled={rows.length===1} onClick={()=>setRows(rows.slice(0,-1))}><FiTrash2/></button></h3>
+    {rows.map((v,i)=><label key={i}>{t("第 {0} 段",i+1)}<input type="number" step="any" value={v}
       onChange={ev=>setRows(rows.map((x,j)=>j===i?ev.target.value:x))}/>
       <small>{ok?rangeLabel(values,i):"—"}</small></label>)}
-    <small>{ok?"含下限，不含上限。低于首段不触发。":"请按递增顺序填写下限"}</small>
-    <button disabled={!ok || limits.join()===values.join()} onClick={()=>apply(values)}>应用分段</button>
+    <small>{t(ok?"含下限，不含上限。低于首段不触发。":"请按递增顺序填写下限")}</small>
+    <button disabled={!ok || limits.join()===values.join()} onClick={()=>apply(values)}>{t("应用分段")}</button>
   </div>;
 }

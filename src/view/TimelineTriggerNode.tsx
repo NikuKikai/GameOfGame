@@ -1,3 +1,4 @@
+import {t} from "../i18n";
 import { boundary } from "./geometry";
 import { Handle } from "./Socket";
 import { Position, useStore } from "@xyflow/react";
@@ -196,7 +197,7 @@ export function TimelineTriggerNode({ data }: { data: FormalNodeData }) {
       <div
         className="nodrag timelineResizeHandle"
         onPointerDown={startTimelineResize}
-        data-tip="拖动调整时间轴端口数量"
+        data-tip={t("拖动调整时间轴端口数量")}
       />
     </div>
   );
